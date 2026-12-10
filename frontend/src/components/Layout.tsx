@@ -30,7 +30,7 @@ export default function Layout() {
     }
 
     return (
-        <div className="min-h-screen flex flex-col">
+        <div className="min-h-[100dvh] flex flex-col">
             {/* Skip to content link */}
             <a
                 href="#content"
@@ -63,8 +63,8 @@ export default function Layout() {
             {/* Persistent Global Header */}
             <Header onLogout={logout} />
 
-            {/* Dynamic Page Content */}
-            <div id="content" tabIndex={-1} className="flex-1 outline-none">
+            {/* Dynamic Page Content — clears mobile bottom tab bar and landscape safe areas */}
+            <div id="content" tabIndex={-1} className="flex-1 outline-none content-safe">
                 <Outlet />
             </div>
 

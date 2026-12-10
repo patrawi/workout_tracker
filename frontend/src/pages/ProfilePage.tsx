@@ -78,7 +78,7 @@ export default function ProfilePage() {
   const { gyms, updateEquipmentProfile, isSavingProfile } = useGyms();
   const [editingGym, setEditingGym] = useState<GymRow | null>(null);
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       {/* Background ambient glow */}
       <div
         className="fixed inset-0 pointer-events-none -z-10"
@@ -89,18 +89,16 @@ export default function ProfilePage() {
         }}
       />
 
-      <main className="max-w-xl mx-auto px-4 pb-16">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 pb-16">
         {/* Header */}
-        <header className="pt-10 pb-6">
+        <header className="pt-2 sm:pt-4 pb-6">
           <Link
             to="/"
-            className="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors mb-2 inline-flex items-center gap-1"
+            className="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors mb-2 inline-flex items-center gap-1 min-h-11 sm:min-h-0"
           >
             ← Back to Tracker
           </Link>
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-[var(--foreground)]">
-            My Profile
-          </h1>
+          <h1 className="page-title">My Profile</h1>
           <p className="text-[var(--muted-foreground)] text-sm mt-2">
             Your body stats are used to calculate volume for bodyweight
             exercises.

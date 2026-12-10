@@ -28,6 +28,18 @@
   --chart-3: oklch(0.6 0.25 290);
   --chart-4: oklch(0.65 0.22 55);
   --chart-5: oklch(0.65 0.2 330);
+  --accent-surface: oklch(0.23 0.04 162);
+  --accent-border: oklch(0.39 0.08 162);
+  --amber-surface: oklch(0.24 0.04 70);
+  --purple-surface: oklch(0.22 0.05 288);
+  --target-size: 24px;
+  --mobile-tabbar-h: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
 }
 
 @theme {
@@ -56,6 +68,13 @@
   html {
     color-scheme: dark;
     -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: calc(5.5rem + env(safe-area-inset-top, 0px));
+  }
+
+  @media (max-width: 639px) {
+    html {
+      scroll-padding-bottom: calc(var(--mobile-tabbar-h) + 0.5rem);
+    }
   }
 
   body {
@@ -64,8 +83,31 @@
     background: var(--color-surface-50);
     color: oklch(0.92 0.01 260);
     min-height: 100vh;
+    min-height: 100dvh;
+    overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  img,
+  video {
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+
+  :where(a, code) {
+    overflow-wrap: anywhere;
   }
 
   ::selection {
@@ -117,6 +159,80 @@
     border-top: 1px solid oklch(0.4 0.015 260 / 0.6);
     box-shadow: inset 0 1px 0 0 oklch(1 0 0 / 0.05), 0 8px 32px 0 oklch(0 0 0 / 0.3);
     border-radius: 16px;
+  }
+
+  .page-title {
+    font-size: clamp(1.75rem, 1.25rem + 2.2vw, 2.25rem);
+    line-height: 1.1;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--foreground);
+  }
+
+  /* Apply only to list rows below the initial fold so above-the-fold render is not delayed. */
+  .deferred-list-item {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 96px;
+  }
+
+  .responsive-table-wrap {
+    overflow: auto;
+    max-inline-size: 100%;
+    max-block-size: min(480px, 70dvh);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+  }
+
+  .responsive-table-wrap:focus-visible {
+    outline: 2px solid var(--color-accent-400);
+    outline-offset: 2px;
+  }
+
+  .responsive-table-wrap table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .responsive-table-wrap thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background: var(--color-surface-200);
+  }
+
+  .mobile-bottom-nav {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+    padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+  }
+
+  .header-safe {
+    padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+    padding-bottom: 0.75rem;
+    padding-left: max(1rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  }
+
+  @media (min-width: 640px) {
+    .header-safe {
+      padding-top: max(1rem, env(safe-area-inset-top, 0px));
+      padding-bottom: 1rem;
+      padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
+      padding-right: max(1.5rem, env(safe-area-inset-right, 0px));
+    }
+  }
+
+  .content-safe {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: calc(var(--mobile-tabbar-h) + 0.5rem);
+  }
+
+  @media (min-width: 640px) {
+    .content-safe {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
   }
 
   .glass-input {
@@ -255,8 +371,9 @@
     color: oklch(0.95 0.01 260);
   }
 
+  /* Desktop dialog entrance — Daedalus Board 06: 340ms, exponential ease-out. */
   .animate-slide-up {
-    animation: slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation: slide-up 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   .animate-fade-in {
@@ -274,11 +391,27 @@
     will-change: transform, opacity;
   }
 
-  /* iOS-style sheet entrance — critically damped spring (the UIKit sheet curve).
-     No fill-mode: once finished the transform is free again so the drag-to-
-     dismiss gesture can take over the inline transform. */
-  .animate-sheet-up {
+  /* Responsive drawer entrance (Board 06 / Row 3): phones get the bottom-to-top
+     UIKit spring, desktops get the 340ms dialog lift. No `forwards` fill — the
+     drag/dismiss transforms are inline, and a filled animation would override
+     them, freezing every desktop dismissal. */
+  .sheet-enter {
     animation: sheet-up 0.5s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  @media (min-width: 640px) {
+    .sheet-enter {
+      animation: slide-up 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  }
+
+  /* Side/bottom drawer slide (UIKit spring). Desktop and phone share the curve;
+     reduced motion drops it to an instant reposition. Tailwind v4 translate
+     utilities animate the `translate` property, so both are transitioned. */
+  .drawer-slide {
+    transition-property: transform, translate;
+    transition-duration: 420ms;
+    transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   /* Step push/pop — iOS navigation-controller feel inside the sheet. */
@@ -437,7 +570,6 @@
   .animate-fade-in,
   .shuffle-in-right,
   .shuffle-in-left,
-  .animate-sheet-up,
   .step-in-right,
   .step-in-left,
   .animate-pop-in,
@@ -445,7 +577,31 @@
     animation: none !important;
   }
 
+  /* Sheets keep a fade so the surface change is still legible — but no spatial
+     sliding, which is what motion-sensitive users react to. */
+  .sheet-enter {
+    animation: fade-in 0.15s ease !important;
+  }
+
+  .drawer-slide {
+    transition: none !important;
+  }
+
   .skeleton {
     animation: none !important;
+  }
+}
+
+/* Enforce minimum 44x44 touch targets on coarse-pointer devices (including tablets >=640px)
+   outside @layer base so sm:min-h-* utilities cannot shrink coarse touch controls. */
+@media (pointer: coarse) {
+  button,
+  select,
+  textarea,
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  [role="button"],
+  nav a {
+    min-block-size: var(--target-size);
+    min-inline-size: var(--target-size);
   }
 }

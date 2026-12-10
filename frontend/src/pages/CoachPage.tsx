@@ -30,6 +30,11 @@ import { KB_CATEGORIES, KB_ARTICLES } from "@/features/coach/data/knowledge";
 
 type CoachTab = "chat" | "plan";
 
+const COACH_TABS = [
+  { id: "chat", label: "Chat", Icon: MessageSquare },
+  { id: "plan", label: "Plan", Icon: ClipboardList },
+] as const;
+
 interface DrawerState {
   open: boolean;
   id: string | null;
@@ -102,34 +107,31 @@ export default function CoachPage() {
   return (
     <div className="relative">
       {/* Persistent header: AI Coach brand left, Chat | Plan pill right */}
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-3 pb-1 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 font-extrabold text-lg text-[var(--foreground)]">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-2 pb-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 font-extrabold text-xl text-[var(--foreground)]">
           <span
-            className="grid place-items-center w-8 h-8 rounded-lg text-[var(--primary-foreground)]"
+            className="grid place-items-center w-9 h-9 rounded-xl text-[var(--primary-foreground)] shrink-0"
             style={{ background: "linear-gradient(150deg,oklch(0.78 0.16 162),oklch(0.5 0.11 160))" }}
+            aria-hidden="true"
           >
             <Sparkles className="w-4 h-4" />
           </span>
-          AI Coach
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">AI Coach</h1>
         </div>
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--card)]">
-          {(
-            [
-              { id: "chat", label: "Chat", Icon: MessageSquare },
-              { id: "plan", label: "Plan", Icon: ClipboardList },
-            ] as const
-          ).map(({ id, label, Icon }) => (
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--card)] w-full sm:w-auto">
+          {COACH_TABS.map(({ id, label, Icon }) => (
             <button
               key={id}
               type="button"
+              aria-pressed={tab === id}
               onClick={() => setTab(id)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors border ${
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 min-h-11 sm:min-h-9 rounded-lg text-sm font-semibold transition-colors border ${
                 tab === id
-                  ? "text-[var(--primary)] border-[var(--primary)]/40 bg-[var(--primary)]/12"
+                  ? "text-[var(--primary)] border-[var(--accent-border)] bg-[var(--accent-surface)]"
                   : "text-[var(--muted-foreground)] border-transparent hover:text-[var(--foreground)]"
               }`}
             >
-              <Icon className="w-4 h-4" /> {label}
+              <Icon className="w-4 h-4" aria-hidden="true" /> {label}
             </button>
           ))}
         </div>
@@ -142,11 +144,11 @@ export default function CoachPage() {
       ) : (
         <>
           <div className="pb-5">
-            <div className="max-w-3xl mx-auto px-4 sm:px-6">
+            <div className="max-w-4xl mx-auto px-4 sm:px-6">
               {!started ? (
                 <div className="grid gap-5 pt-2">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="text-[var(--muted-foreground)] text-base">
+                    <p className="text-[var(--muted-foreground)] text-sm sm:text-base">
                       Ask about your training, nutrition, or technique — in Thai
                       or English. I read your logs.
                     </p>
@@ -155,9 +157,9 @@ export default function CoachPage() {
                       onClick={openHistory}
                       aria-label="Chat history"
                       title="Chat history"
-                      className="flex-none grid place-items-center w-10 h-10 rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                      className="flex-none grid place-items-center w-11 h-11 rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
                     >
-                      <History className="w-5 h-5" />
+                      <History className="w-5 h-5" aria-hidden="true" />
                     </button>
                   </div>
 
@@ -243,14 +245,14 @@ export default function CoachPage() {
                       type="button"
                       onClick={openHistory}
                       aria-label="Chat history"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border)] bg-white/5 text-[var(--foreground)] font-semibold text-[13px] cursor-pointer hover:brightness-110 transition"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 px-3.5 rounded-full border border-[var(--border)] bg-white/5 text-[var(--foreground)] font-semibold text-[13px] cursor-pointer hover:brightness-110 transition"
                     >
-                      <History className="w-3.5 h-3.5" /> History
+                      <History className="w-3.5 h-3.5" aria-hidden="true" /> History
                     </button>
                     <button
                       type="button"
                       onClick={newChat}
-                      className="px-3 py-1.5 rounded-full border border-[var(--border)] bg-white/5 text-[var(--foreground)] font-semibold text-[13px] cursor-pointer hover:brightness-110 transition"
+                      className="inline-flex items-center justify-center min-h-11 sm:min-h-9 px-3.5 rounded-full border border-[var(--border)] bg-white/5 text-[var(--foreground)] font-semibold text-[13px] cursor-pointer hover:brightness-110 transition"
                     >
                       New chat
                     </button>
@@ -269,7 +271,7 @@ export default function CoachPage() {
 
           {/* Input bar */}
           <div className="border-t border-[var(--border)] pt-4 pb-2">
-            <div className="max-w-3xl mx-auto px-4 sm:px-6 flex items-end gap-3">
+            <div className="max-w-4xl mx-auto px-4 sm:px-6 flex items-end gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setDrawer({ open: true, id: null })}
@@ -277,9 +279,9 @@ export default function CoachPage() {
                 aria-label="Open knowledge base"
                 className="flex-none grid place-items-center w-11 h-11 rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer mb-8"
               >
-                <BookOpen className="w-5 h-5" />
+                <BookOpen className="w-5 h-5" aria-hidden="true" />
               </button>
-              <div className="flex-1">
+              <div className="flex-1 min-w-0">
                 <ChatInput onSend={send} disabled={typing} />
               </div>
             </div>

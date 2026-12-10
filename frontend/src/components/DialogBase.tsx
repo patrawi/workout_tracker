@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback } from "react";
 import type { ReactNode } from "react";
+import { SHEET_BACKDROP_CLASS } from "@/lib/sheet-styles";
 
 interface DialogBaseProps {
     open: boolean;
@@ -28,10 +29,17 @@ export default function DialogBase({
     drawer = false,
 }: DialogBaseProps) {
     const ref = useRef<HTMLDialogElement>(null);
+    // Mirrors `open` for the native "close" listener: a programmatic close()
+    // triggered by `open` turning false must not report a user close.
+    const openRef = useRef(open);
 
     useEffect(() => {
         const dialog = ref.current;
         if (!dialog) return;
+
+        // Set before close(): the "close" event is queued, so the listener reads
+        // the new value and stays quiet.
+        openRef.current = open;
 
         if (open && !dialog.open) {
             dialog.showModal();
@@ -41,6 +49,8 @@ export default function DialogBase({
     }, [open]);
 
     const handleClose = useCallback(() => {
+        // Only a close we did not ask for (native/`closedby`) is a user close.
+        if (!openRef.current) return;
         onClose();
     }, [onClose]);
 
@@ -68,7 +78,8 @@ export default function DialogBase({
         return () => dialog.removeEventListener("click", handleClick);
     }, [open, onClose]);
 
-    // Handle close event (fires on Esc, light-dismiss, or form submit)
+    // Native close event (light-dismiss or form submit) — guarded by openRef so
+    // our own dialog.close() never re-enters the caller's dismiss path.
     useEffect(() => {
         const dialog = ref.current;
         if (!dialog) return;
@@ -76,16 +87,33 @@ export default function DialogBase({
         return () => dialog.removeEventListener("close", handleClose);
     }, [handleClose]);
 
+    // Esc: the native <dialog> would cancel-and-close in the same frame, which
+    // snaps the sheet shut with no exit animation. Swallow `cancel` and route it
+    // through the caller's dismiss path so Esc animates exactly like a backdrop
+    // tap or a drag-out.
+    useEffect(() => {
+        const dialog = ref.current;
+        if (!dialog || !open) return;
+
+        const handleCancel = (e: Event) => {
+            e.preventDefault();
+            onClose();
+        };
+
+        dialog.addEventListener("cancel", handleCancel);
+        return () => dialog.removeEventListener("cancel", handleCancel);
+    }, [open, onClose]);
+
     return (
         <dialog
             ref={ref}
             aria-label={ariaLabel}
             aria-labelledby={ariaLabelledby}
-            className={`backdrop:bg-[oklch(0.05_0.005_260_/_0.7)] backdrop:backdrop-blur-sm bg-transparent p-0 overflow-visible ${
+            className={`${SHEET_BACKDROP_CLASS} bg-transparent p-0 overflow-visible ${
                 drawer
                     ? // Bottom drawer: pinned to the bottom edge, full-bleed on phones;
                       // sm:m-auto (later in the cascade) restores the centered card on desktop.
-                      "mt-auto mb-0 mx-auto sm:m-auto rounded-t-3xl sm:rounded-2xl w-full sm:w-[calc(100%-2rem)] max-h-[92dvh]"
+                      "mt-auto mb-0 mx-auto sm:m-auto rounded-t-2xl sm:rounded-2xl w-full sm:w-[calc(100%-2rem)] max-h-[92dvh]"
                     : "m-auto rounded-2xl w-[calc(100%-2rem)] max-h-[85vh]"
             } ${className ?? "max-w-3xl"}`}
             style={{ overscrollBehavior: "contain" }}

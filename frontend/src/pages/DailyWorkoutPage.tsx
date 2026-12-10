@@ -158,7 +158,7 @@ export default function DailyWorkoutPage() {
                 </div>
 
                 <div>
-                    <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight mb-2 text-[var(--foreground)]">
+                    <h1 className="page-title mb-2">
                         {displayDate}
                     </h1>
                     <p className="text-lg text-[var(--muted-foreground)] flex items-center gap-2">

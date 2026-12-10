@@ -2,6 +2,7 @@ import { memo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Dumbbell, Save, Sparkles, Send } from "lucide-react";
 import { coachApi } from "@/lib/api/coach";
+import { isImeComposing } from "@/lib/ime";
 import type { CoachMessage, PlanExercise, PlanProposal, SessionPrescription } from "../coach.types";
 import { MarkdownMessage } from "./MarkdownMessage";
 
@@ -21,17 +22,17 @@ function BubbleImpl({ m }: { m: CoachMessage }) {
     return (
         <div className={`flex gap-3 items-start ${user ? "flex-row-reverse" : ""}`}>
             {!user && <CoachAvatar />}
-            <div className="max-w-[80%] sm:max-w-[76%] flex flex-col gap-1.5">
-                {!user && m.reasoning && (
+            <div className="max-w-[88%] sm:max-w-[78%] min-w-0 flex flex-col gap-1.5">
+                {!user && m.reasoning ? (
                     <details className="rounded-xl border border-[var(--border)] bg-[var(--card)]/60 text-[13px] text-[var(--muted-foreground)]">
-                        <summary className="cursor-pointer select-none px-3 py-1.5 font-semibold">
+                        <summary className="cursor-pointer select-none px-3 py-2.5 min-h-11 flex items-center font-semibold">
                             💭 Show thinking
                         </summary>
-                        <div className="px-3 pb-2.5 pt-0.5 whitespace-pre-wrap leading-relaxed border-t border-[var(--border)] mt-0.5">
+                        <div className="px-3 pb-2.5 pt-1 whitespace-pre-wrap leading-relaxed border-t border-[var(--border)]">
                             {m.reasoning}
                         </div>
                     </details>
-                )}
+                ) : null}
                 <div
                     className={`px-4 py-3 rounded-2xl leading-relaxed text-[15px] border text-[var(--foreground)] ${
                         user
@@ -178,6 +179,7 @@ export function ChatInput({ onSend, disabled }: { onSend: (text: string) => void
 
     const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.key === "Enter" && !e.shiftKey) {
+            if (isImeComposing(e)) return;
             e.preventDefault();
             submit();
         }
@@ -194,7 +196,10 @@ export function ChatInput({ onSend, disabled }: { onSend: (text: string) => void
 
     return (
         <div>
-            <div className="flex items-end gap-3 p-3 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] focus-within:border-[var(--primary)]/50 transition-colors">
+            <div className="flex items-end gap-2.5 sm:gap-3 p-2.5 sm:p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] focus-within:border-[var(--primary)]/50 transition-colors">
+                <label htmlFor="coach-input" className="visually-hidden">
+                    Ask your AI coach
+                </label>
                 <textarea
                     ref={ref}
                     id="coach-input"
@@ -202,8 +207,9 @@ export function ChatInput({ onSend, disabled }: { onSend: (text: string) => void
                     onChange={grow}
                     onKeyDown={onKeyDown}
                     rows={1}
+                    enterKeyHint="send"
                     placeholder="Ask your coach…  ถามโค้ชของคุณ…"
-                    className="flex-1 resize-none bg-transparent outline-none text-[var(--foreground)] text-[15px] leading-relaxed py-1.5 max-h-40 placeholder:text-[var(--muted-foreground)]"
+                    className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[var(--foreground)] text-base leading-relaxed py-2 max-h-40 placeholder:text-[var(--muted-foreground)]"
                 />
                 <button
                     type="button"

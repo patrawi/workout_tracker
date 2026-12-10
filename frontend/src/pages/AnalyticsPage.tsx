@@ -117,7 +117,7 @@ export default function AnalyticsPage() {
     };
 
     return (
-        <div className="min-h-screen">
+        <div className="min-h-[100dvh]">
             {/* Background ambient glow */}
             <div
                 className="fixed inset-0 pointer-events-none -z-10"
@@ -128,34 +128,33 @@ export default function AnalyticsPage() {
                 }}
             />
 
-            <main className="max-w-4xl mx-auto px-4 pb-16">
+            <main className="max-w-4xl mx-auto px-4 sm:px-6 pb-16">
                 {/* Header */}
-                <header className="pt-4 pb-6 flex items-center justify-between flex-wrap gap-4">
+                <header className="pt-2 sm:pt-4 pb-5 flex items-center justify-between flex-wrap gap-4">
                     <div>
-                        <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-[var(--foreground)]">
-                            Analytics
-                        </h1>
+                        <h1 className="page-title">Analytics</h1>
                     </div>
                 </header>
 
-                {/* Global Controls */}
-                <section className="flex flex-wrap gap-3 mb-8 animate-slide-up">
+                {/* Global Controls — mobile-first full-width stacked, inline on sm+ */}
+                <section className="flex flex-col sm:flex-row sm:flex-wrap gap-3 mb-6 sm:mb-8 animate-slide-up">
                     <Popover.Root open={open} onOpenChange={handleOpenChange}>
                         <Popover.Trigger asChild>
                             <button
-                                className="border-input [&_svg:not([class*='text-'])]:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex w-64 items-center justify-between gap-2 rounded-md border bg-[var(--card)] px-3 py-2 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-[3px] h-9"
+                                type="button"
+                                className="border-input [&_svg:not([class*='text-'])]:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex w-full sm:w-64 items-center justify-between gap-2 rounded-xl border bg-[var(--card)] px-3.5 py-2 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-[3px] min-h-11 sm:min-h-10"
                                 aria-expanded={open}
                                 aria-haspopup="listbox"
                             >
-                                <span className={selectedExercise ? "text-[var(--foreground)]" : "text-[var(--muted-foreground)]"}>
+                                <span className={`truncate ${selectedExercise ? "text-[var(--foreground)]" : "text-[var(--muted-foreground)]"}`}>
                                     {selectedExercise || "Select exercise…"}
                                 </span>
-                                <ChevronDown className="size-4 opacity-50" />
+                                <ChevronDown className="size-4 opacity-50 shrink-0" aria-hidden="true" />
                             </button>
                         </Popover.Trigger>
                         <Popover.Portal>
                             <Popover.Content
-                                className="z-50 min-w-[16rem] rounded-md border border-[var(--border)] bg-[var(--card)] p-1 shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+                                className="z-50 w-[min(18rem,calc(100dvw-2rem))] rounded-xl border border-[var(--border)] bg-[var(--card)]/95 backdrop-blur-xl p-1.5 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
                                 sideOffset={4}
                                 onOpenAutoFocus={(e) => {
                                     e.preventDefault();
@@ -180,7 +179,7 @@ export default function AnalyticsPage() {
                                             ? `exercise-option-${highlightedIndex}`
                                             : undefined
                                     }
-                                    className="w-full rounded-sm border border-[var(--border)] bg-[var(--background)] px-3 py-1.5 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus-visible:ring-[var(--ring)] focus-visible:ring-1 mb-1"
+                                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-base sm:text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus-visible:ring-[var(--ring)] focus-visible:ring-1 mb-1"
                                 />
                                 <ul
                                     id="exercise-listbox"
@@ -218,7 +217,7 @@ export default function AnalyticsPage() {
                     </Popover.Root>
 
                     <Select value={selectedRange} onValueChange={setSelectedRange}>
-                        <SelectTrigger className="w-44 bg-[var(--card)] border-[var(--border)] text-[var(--foreground)]">
+                        <SelectTrigger className="w-full sm:w-44 min-h-11 sm:min-h-10 rounded-xl bg-[var(--card)] border-[var(--border)] text-[var(--foreground)]">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="bg-[var(--card)] border-[var(--border)]">

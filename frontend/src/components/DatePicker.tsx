@@ -16,6 +16,7 @@ interface DatePickerProps {
 export default function DatePicker({ value, onChange, disabled = false, id, className = "" }: DatePickerProps) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0 });
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
 
@@ -33,22 +34,33 @@ export default function DatePicker({ value, onChange, disabled = false, id, clas
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      // Capture phase: swallow Esc before <dialog> sees the keydown and fires
+      // `cancel`, so Esc closes only the calendar, not the sheet it sits in.
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     window.addEventListener("scroll", reposition, true);
     window.addEventListener("resize", reposition);
     return () => {
       document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("scroll", reposition, true);
       window.removeEventListener("resize", reposition);
     };
   }, [open, reposition]);
 
   const toggleOpen = () => {
-    if (!open) reposition();
+    if (!open) {
+      reposition();
+      // A modal <dialog> renders in the top layer, above anything portalled to
+      // <body> — so inside a sheet/drawer the calendar must live in that dialog,
+      // not in the document body, or it would be buried under the scrim.
+      setPortalHost(btnRef.current?.closest("dialog") ?? null);
+    }
     setOpen((o) => !o);
   };
 
@@ -105,7 +117,7 @@ export default function DatePicker({ value, onChange, disabled = false, id, clas
               }}
             />
           </div>,
-          document.body,
+          portalHost ?? document.body,
         )}
     </div>
   );

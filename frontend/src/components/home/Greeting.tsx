@@ -19,7 +19,7 @@ export default function Greeting() {
     return (
         <div className="flex items-end justify-between gap-4 flex-wrap">
             <div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--foreground)]">
+                <h1 className="page-title">
                     {timeGreeting()}, Patrawi <span aria-hidden="true">👋</span>
                 </h1>
                 <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">

@@ -5,21 +5,27 @@ export default function PWAInstallPrompt() {
   const [showBanner, setShowBanner] = useState(false);
 
   useEffect(() => {
-    // Check if already installed
     if (window.matchMedia('(display-mode: standalone)').matches) {
       return;
     }
 
-    const handler = (e: Event) => {
+    const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
       setInstallPrompt(e as BeforeInstallPromptEvent);
       setShowBanner(true);
     };
 
-    window.addEventListener('beforeinstallprompt', handler);
+    const handleInstalled = () => {
+      setShowBanner(false);
+      setInstallPrompt(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
 
     return () => {
-      window.removeEventListener('beforeinstallprompt', handler);
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
     };
   }, []);
 
@@ -36,41 +42,26 @@ export default function PWAInstallPrompt() {
     setInstallPrompt(null);
   };
 
-  const handleDismiss = () => {
-    setShowBanner(false);
-  };
-
-  useEffect(() => {
-    const handleInstalled = () => {
-      setShowBanner(false);
-      setInstallPrompt(null);
-    };
-
-    window.addEventListener('appinstalled', handleInstalled);
-
-    return () => {
-      window.removeEventListener('appinstalled', handleInstalled);
-    };
-  }, []);
-
   if (!showBanner) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#1a1a2e] text-white px-4 py-3 shadow-lg border-t border-white/10">
-      <div className="max-w-4xl mx-auto flex items-center justify-between gap-4">
-        <p className="text-sm font-medium flex-1">
+    <div className="fixed bottom-[calc(var(--mobile-tabbar-h)+0.5rem)] sm:bottom-[max(1rem,env(safe-area-inset-bottom,0px))] left-4 right-4 z-50 pointer-events-none">
+      <div className="glass-card max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3 pointer-events-auto border-[var(--accent-border)]">
+        <p className="text-sm font-medium text-[var(--foreground)] flex-1">
           Install app on your device
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
+            type="button"
             onClick={handleInstall}
-            className="px-4 py-2 bg-white text-[#1a1a2e] rounded-lg text-sm font-semibold hover:bg-white/90 transition-colors"
+            className="min-h-11 px-4 rounded-xl bg-[var(--color-accent-500)] hover:bg-[var(--color-accent-400)] text-[var(--primary-foreground)] text-sm font-semibold transition-colors"
           >
             Install
           </button>
           <button
-            onClick={handleDismiss}
-            className="px-3 py-2 text-white/70 hover:text-white transition-colors text-lg"
+            type="button"
+            onClick={() => setShowBanner(false)}
+            className="grid place-items-center w-11 h-11 rounded-xl text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-white/5 transition-colors text-base"
             aria-label="Dismiss install prompt"
           >
             ✕
