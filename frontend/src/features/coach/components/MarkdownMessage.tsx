@@ -27,17 +27,24 @@ const components: Components = {
     ),
     hr: () => <hr className="my-3 border-[var(--border)]" />,
     table: ({ children }) => (
-        <div className="my-2 overflow-x-auto">
-            <table className="w-full text-[13px] border-collapse">{children}</table>
+        <div
+            tabIndex={0}
+            role="region"
+            aria-label="Data table"
+            className="responsive-table-wrap my-2.5"
+        >
+            <table className="w-full text-[13px]">{children}</table>
         </div>
     ),
     th: ({ children }) => (
-        <th className="border border-[var(--border)] px-2.5 py-1.5 text-left font-semibold bg-white/5 whitespace-nowrap">
+        <th className="border-b border-r last:border-r-0 border-[var(--border)] px-3 py-2 text-left font-semibold bg-[var(--color-surface-200)] whitespace-nowrap">
             {children}
         </th>
     ),
     td: ({ children }) => (
-        <td className="border border-[var(--border)] px-2.5 py-1.5 align-top">{children}</td>
+        <td className="border-b border-r last:border-r-0 border-[var(--border)] px-3 py-2 align-top">
+            {children}
+        </td>
     ),
 };
 

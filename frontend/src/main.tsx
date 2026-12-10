@@ -7,6 +7,7 @@ import { AuthProvider } from './context/AuthProvider.tsx'
 import './index.css'
 import Layout from './components/Layout.tsx'
 import App from './App.tsx'
+import { routeLoaders } from '@/lib/route-preload.ts'
 
 // Manual service worker registration (more reliable than VitePWA's auto-inject)
 if ('serviceWorker' in navigator) {
@@ -17,12 +18,20 @@ if ('serviceWorker' in navigator) {
   })
 }
 
-const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage.tsx'))
-const ProfilePage = lazy(() => import('./pages/ProfilePage.tsx'))
-const HistoryPage = lazy(() => import('./pages/HistoryPage.tsx'))
-const DailyWorkoutPage = lazy(() => import('./pages/DailyWorkoutPage.tsx'))
-const NutritionPage = lazy(() => import('./pages/NutritionPage.tsx'))
-const CoachPage = lazy(() => import('./pages/CoachPage.tsx'))
+const AnalyticsPage = lazy(routeLoaders['/analytics'])
+const ProfilePage = lazy(routeLoaders['/profile'])
+const HistoryPage = lazy(routeLoaders['/history'])
+const DailyWorkoutPage = lazy(routeLoaders['/history/:date'])
+const NutritionPage = lazy(routeLoaders['/nutrition'])
+const CoachPage = lazy(routeLoaders['/coach'])
+
+const PAGE_FALLBACK = (
+  <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-16 space-y-5 min-h-[60dvh]" aria-busy="true">
+    <div className="skeleton h-9 w-48" />
+    <div className="skeleton h-36 w-full rounded-2xl" />
+    <div className="skeleton h-52 w-full rounded-2xl" />
+  </main>
+)
 
 const app = (
   <QueryClientProvider client={queryClient}>
@@ -33,63 +42,27 @@ const app = (
           <Route path="/" element={<App />} />
           <Route
             path="/analytics"
-            element={
-              <Suspense
-                fallback={
-                  <div className="min-h-screen flex items-center justify-center">
-                    <div className="skeleton h-8 w-40" />
-                  </div>
-                }
-              >
-                <AnalyticsPage />
-              </Suspense>
-            }
+            element={<Suspense fallback={PAGE_FALLBACK}><AnalyticsPage /></Suspense>}
           />
           <Route
             path="/profile"
-            element={
-              <Suspense
-                fallback={
-                  <div className="min-h-screen flex items-center justify-center">
-                    <div className="skeleton h-8 w-40" />
-                  </div>
-                }
-              >
-                <ProfilePage />
-              </Suspense>
-            }
+            element={<Suspense fallback={PAGE_FALLBACK}><ProfilePage /></Suspense>}
           />
           <Route
             path="/history"
-            element={
-              <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="skeleton h-8 w-40" /></div>}>
-                <HistoryPage />
-              </Suspense>
-            }
+            element={<Suspense fallback={PAGE_FALLBACK}><HistoryPage /></Suspense>}
           />
           <Route
             path="/history/:date"
-            element={
-              <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="skeleton h-8 w-40" /></div>}>
-                <DailyWorkoutPage />
-              </Suspense>
-            }
+            element={<Suspense fallback={PAGE_FALLBACK}><DailyWorkoutPage /></Suspense>}
           />
           <Route
             path="/nutrition"
-            element={
-              <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="skeleton h-8 w-40" /></div>}>
-                <NutritionPage />
-              </Suspense>
-            }
+            element={<Suspense fallback={PAGE_FALLBACK}><NutritionPage /></Suspense>}
           />
           <Route
             path="/coach"
-            element={
-              <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="skeleton h-8 w-40" /></div>}>
-                <CoachPage />
-              </Suspense>
-            }
+            element={<Suspense fallback={PAGE_FALLBACK}><CoachPage /></Suspense>}
           />
         </Route>
       </Routes>

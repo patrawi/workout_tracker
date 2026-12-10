@@ -1,7 +1,8 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 
 import { Moon } from "lucide-react";
 import DatePicker from "@/components/DatePicker";
+import { isImeComposing } from "@/lib/ime";
 
 interface WorkoutInputProps {
     onSubmit: (text: string, workoutDate: string) => Promise<void>;
@@ -22,8 +23,8 @@ export default function WorkoutInput({ onSubmit, isLoading, onRestDay, showRestD
     const [workoutDate, setWorkoutDate] = useState(getLocalDateTimeNow);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-    const datePart = useMemo(() => workoutDate.slice(0, 10), [workoutDate]);
-    const timePart = useMemo(() => workoutDate.slice(11, 16), [workoutDate]);
+    const datePart = workoutDate.slice(0, 10);
+    const timePart = workoutDate.slice(11, 16);
 
     // Auto-resize textarea
     useEffect(() => {
@@ -46,7 +47,7 @@ export default function WorkoutInput({ onSubmit, isLoading, onRestDay, showRestD
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
             if (e.key === "Enter" && !e.shiftKey) {
-                // Submit on generic Enter without shift (like a chat app)
+                if (isImeComposing(e)) return;
                 e.preventDefault();
                 handleSubmit();
             }
@@ -56,7 +57,10 @@ export default function WorkoutInput({ onSubmit, isLoading, onRestDay, showRestD
 
     return (
         <section aria-label="Workout input">
-            <div className="glass-card p-3 animate-slide-up flex flex-col gap-3 focus-within:ring-2 focus-within:ring-[var(--color-accent-400)] transition-shadow">
+            <div className="glass-card p-3 sm:p-4 animate-slide-up flex flex-col gap-3 focus-within:ring-2 focus-within:ring-[var(--color-accent-400)] transition-shadow">
+                <label htmlFor="workout-input" className="visually-hidden">
+                    Workout notes
+                </label>
                 <textarea
                     ref={textareaRef}
                     id="workout-input"
@@ -72,9 +76,9 @@ export default function WorkoutInput({ onSubmit, isLoading, onRestDay, showRestD
                     style={{ minHeight: "24px" }}
                 />
 
-                <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
                     {/* Date + Time */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <DatePicker
                             id="workout-date-input"
                             value={datePart}
@@ -82,33 +86,32 @@ export default function WorkoutInput({ onSubmit, isLoading, onRestDay, showRestD
                         />
                         <input
                             type="time"
+                            aria-label="Workout time"
                             value={timePart}
                             onChange={(e) => setWorkoutDate(`${datePart}T${e.target.value || "00:00"}`)}
-                            className="bg-transparent text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-1.5 py-1 rounded cursor-pointer transition-colors outline-none focus:ring-1 focus:ring-[var(--color-accent-400)] w-[90px]"
+                            className="bg-transparent text-xs min-h-11 text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 rounded-lg cursor-pointer transition-colors outline-none focus:ring-1 focus:ring-[var(--color-accent-400)] w-[96px]"
                         />
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        {/* Rest Day Toggle */}
-                        {onRestDay && (
+                    <div className="flex items-center gap-2 ml-auto">
+                        {/* Rest Day Toggle — purple when the recovery sheet is open (Step 1 `5xTgpU`) */}
+                        {onRestDay ? (
                             <button
                                 type="button"
                                 onClick={onRestDay}
-                                className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors ${
+                                aria-label="Log Rest Day"
+                                aria-pressed={showRestDay === true}
+                                className={`flex items-center justify-center gap-1.5 text-xs font-medium min-h-11 min-w-11 px-3 py-2 rounded-xl border transition-colors ${
                                     showRestDay
-                                        ? ""
-                                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--color-surface-200)]"
+                                        ? "bg-[var(--purple-surface)] border-[oklch(0.6_0.25_290_/_0.55)] text-[var(--foreground)] ring-1 ring-[oklch(0.6_0.25_290_/_0.35)]"
+                                        : "border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--color-surface-200)]"
                                 }`}
-                                style={showRestDay ? {
-                                    background: "oklch(0.45 0.15 280 / 0.2)",
-                                    color: "oklch(0.65 0.2 290)",
-                                } : undefined}
                                 title="Log Rest Day"
                             >
-                                <Moon className="w-3.5 h-3.5" />
+                                <Moon className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                                 <span className="hidden sm:inline">Rest Day</span>
                             </button>
-                        )}
+                        ) : null}
 
                         {/* Submit Button — 44px tap target */}
                         <button

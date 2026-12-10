@@ -113,7 +113,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 relative">
+    <div className="min-h-[100dvh] flex items-center justify-center px-4 relative">
       {/* Background ambient glow */}
       <div
         className="fixed inset-0 pointer-events-none -z-10"

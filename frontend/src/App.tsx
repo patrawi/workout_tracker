@@ -1,16 +1,25 @@
 import { useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { MessageSquare, X } from "lucide-react";
-import WorkoutInput from "./components/WorkoutInput";
-import ReviewModal from "./components/ReviewModal";
-import RestDayForm from "./components/RestDayForm";
-import Greeting from "./components/home/Greeting";
-import StreakCalendar from "./components/home/StreakCalendar";
-import TodayCard from "./components/home/TodayCard";
-import RecentActivity from "./components/home/RecentActivity";
+import WorkoutInput from "@/components/WorkoutInput";
+import ReviewModal from "@/components/ReviewModal";
+import RestDayForm from "@/components/RestDayForm";
+import DropToast from "@/components/DropToast";
+import Greeting from "@/components/home/Greeting";
+import StreakCalendar from "@/components/home/StreakCalendar";
+import TodayCard from "@/components/home/TodayCard";
+import RecentActivity from "@/components/home/RecentActivity";
 import { useWorkoutTracker } from "@/features/workouts/hooks/useWorkoutTracker";
 import { useRestDay } from "@/features/workouts/hooks/useRestDay";
-import type { WorkoutData, SessionActivityData } from "./types";
+import { recoveryLabels } from "@/features/workouts/recovery";
+import type { RestDayData } from "@/lib/api/rest-days";
+import type { WorkoutData, SessionActivityData } from "@/types";
+
+/** Rest-day confirmation copy, e.g. "Rest Day logged · 10K Steps, Stretching 🌙". */
+function restDayToastMessage(data: RestDayData): string {
+  const parts = recoveryLabels(data);
+  return parts.length > 0 ? `Rest Day logged · ${parts.join(", ")} 🌙` : "Rest Day logged 🌙";
+}
 
 export default function App() {
   const navigate = useNavigate();
@@ -24,12 +33,10 @@ export default function App() {
   } = useWorkoutTracker();
 
   const [showRestDayForm, setShowRestDayForm] = useState(false);
+  const [restToast, setRestToast] = useState<string | null>(null);
 
-  const { isSubmitting: isRestDaySubmitting, submitRestDay } = useRestDay(
-    () => {
-      setShowRestDayForm(false);
-    },
-  );
+  // The sheet dismisses itself after a successful save, so no onSuccess hook here.
+  const { isSubmitting: isRestDaySubmitting, submitRestDay } = useRestDay();
 
   // Review modal state
   const [reviewItems, setReviewItems] = useState<WorkoutData[] | null>(null);
@@ -75,14 +82,13 @@ export default function App() {
   }, [feedbackSessionId, navigate]);
 
   const handleRestDaySubmit = useCallback(
-    async (data: {
-      date: string;
-      walked_10k: boolean;
-      did_liss: boolean;
-      did_stretch: boolean;
-      notes: string;
-    }) => {
-      await submitRestDay(data);
+    async (data: RestDayData): Promise<boolean> => {
+      const saved = await submitRestDay(data);
+      if (!saved) return false;
+      // Only after the write lands: summarise what was logged; the sheet then
+      // runs its own exit animation and closes.
+      setRestToast(restDayToastMessage(data));
+      return true;
     },
     [submitRestDay],
   );
@@ -123,33 +129,24 @@ export default function App() {
 
       <Greeting />
 
-      <div className="relative">
-        {!showRestDayForm ? (
-          <div key="workout" className="shuffle-in-left">
-            <WorkoutInput
-              onSubmit={handleParse}
-              isLoading={isParsing}
-              onRestDay={() => setShowRestDayForm(true)}
-              showRestDay={false}
-            />
-          </div>
-        ) : (
-          <div key="rest" className="shuffle-in-right relative">
-            <button
-              type="button"
-              onClick={() => setShowRestDayForm(false)}
-              className="absolute -top-2 right-2 text-[10px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center justify-center w-11 h-11 z-10 transition-colors"
-              aria-label="Switch back to workout input"
-            >
-              ✕ Close
-            </button>
-            <RestDayForm
-              onSubmit={handleRestDaySubmit}
-              isLoading={isRestDaySubmitting}
-            />
-          </div>
-        )}
-      </div>
+      <WorkoutInput
+        onSubmit={handleParse}
+        isLoading={isParsing}
+        onRestDay={() => setShowRestDayForm(true)}
+        showRestDay={showRestDayForm}
+      />
+
+      {/* Active Recovery Day: bottom-to-top sheet on phones, centered modal on desktop */}
+      <RestDayForm
+        open={showRestDayForm}
+        onClose={() => setShowRestDayForm(false)}
+        onSubmit={handleRestDaySubmit}
+        isLoading={isRestDaySubmitting}
+      />
+
+      {restToast ? (
+        <DropToast key={restToast} message={restToast} tone="purple" onDone={() => setRestToast(null)} />
+      ) : null}
 
       {feedbackSessionId !== null ? (
         <div className="glass-card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">

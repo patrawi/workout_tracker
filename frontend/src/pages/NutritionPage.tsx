@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo, useId } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
@@ -9,6 +9,7 @@ import NutritionReviewModal from "@/components/NutritionReviewModal";
 import LogMealModal from "@/components/LogMealModal";
 import { queryKeys } from "@/lib/query-keys";
 import { nutritionApi, foodCatalogApi } from "@/lib/api";
+import { isImeComposing } from "@/lib/ime";
 import { roundToWhole, roundToOneDecimal } from "@/features/nutrition-estimation/format";
 import type { NutritionRow, NutritionItem, MealType } from "@/types";
 
@@ -178,29 +179,45 @@ function DateStrip({ selected, onSelect, loggedDates }: { selected: string; onSe
     );
 }
 
+// Precomputed rounded ring tick coordinates so trig runs once at module load
+const RING_TICKS = Array.from({ length: 64 }, (_, i) => {
+    const ang = (i / 64) * 2 * Math.PI - Math.PI / 2;
+    const cos = Math.cos(ang);
+    const sin = Math.sin(ang);
+    return {
+        i,
+        frac: i / 64,
+        x1: Math.round((100 + 92 * cos) * 10) / 10,
+        y1: Math.round((100 + 92 * sin) * 10) / 10,
+        x2: Math.round((100 + 80 * cos) * 10) / 10,
+        y2: Math.round((100 + 80 * sin) * 10) / 10,
+    };
+});
+
 // ——— Calorie ring gauge (tick style) ———
 function CalorieRing({ consumed, goal, size = 210 }: { consumed: number; goal: number; size?: number }) {
     const pct = goal > 0 ? Math.min(consumed / goal, 1) : 0;
     const over = goal > 0 && consumed > goal;
     const remaining = goal - consumed;
-    const cx = 100, cy = 100;
-    const NT = 64;
-    const ticks = [];
-    for (let i = 0; i < NT; i++) {
-        const ang = (i / NT) * 2 * Math.PI - Math.PI / 2;
-        const active = goal > 0 && i / NT <= pct;
-        const ro = 92, ri = 80;
-        ticks.push(
-            <line key={i}
-                x1={cx + ro * Math.cos(ang)} y1={cy + ro * Math.sin(ang)}
-                x2={cx + ri * Math.cos(ang)} y2={cy + ri * Math.sin(ang)}
-                stroke={active ? (over ? "var(--fat)" : "var(--accent)") : "oklch(1 0 0 / .10)"}
-                strokeWidth="3.2" strokeLinecap="round" />,
-        );
-    }
     return (
-        <div style={{ position: "relative", width: size, height: size }}>
-            <svg viewBox="0 0 200 200" width={size} height={size} style={{ filter: "drop-shadow(0 0 14px var(--accent-glow))" }}>{ticks}</svg>
+        <div style={{ position: "relative", width: size, height: size, maxWidth: "100%" }}>
+            <svg viewBox="0 0 200 200" width={size} height={size} style={{ filter: "drop-shadow(0 0 14px var(--accent-glow))", maxWidth: "100%", height: "auto" }}>
+                {RING_TICKS.map((t) => {
+                    const active = goal > 0 && t.frac <= pct;
+                    return (
+                        <line
+                            key={t.i}
+                            x1={t.x1}
+                            y1={t.y1}
+                            x2={t.x2}
+                            y2={t.y2}
+                            stroke={active ? (over ? "var(--fat)" : "var(--accent)") : "oklch(1 0 0 / .10)"}
+                            strokeWidth="3.2"
+                            strokeLinecap="round"
+                        />
+                    );
+                })}
+            </svg>
             <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 }}>
                 <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: "-.02em", color: "var(--text)", fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>
                     {goal > 0 ? roundToWhole(Math.abs(remaining)) : roundToWhole(consumed)}
@@ -280,15 +297,16 @@ function MacroBars({ totals, goals, prev }: {
 
 // ——— Water tracker ———
 function Glass({ filled }: { filled: boolean }) {
+    const clipId = useId();
     return (
-        <svg viewBox="0 0 40 48" width="40" height="48" style={{ display: "block" }}>
+        <svg viewBox="0 0 40 48" width="40" height="48" style={{ display: "block" }} aria-hidden="true">
             <defs>
-                <clipPath id="cup"><path d="M9 6 h22 l-2.5 36 a3 3 0 0 1 -3 2.6 h-11 a3 3 0 0 1 -3 -2.6 z" /></clipPath>
+                <clipPath id={clipId}><path d="M9 6 h22 l-2.5 36 a3 3 0 0 1 -3 2.6 h-11 a3 3 0 0 1 -3 -2.6 z" /></clipPath>
             </defs>
-            <g clipPath="url(#cup)">
+            <g clipPath={`url(#${clipId})`}>
                 <rect x="0" y="0" width="40" height="48" fill="oklch(1 0 0 / .04)" />
-                {filled && <rect x="0" y="16" width="40" height="48" fill="var(--teal)" opacity="0.85" />}
-                {filled && <rect x="0" y="16" width="40" height="4" fill="oklch(1 0 0)" opacity="0.25" />}
+                {filled ? <rect x="0" y="16" width="40" height="48" fill="var(--teal)" opacity="0.85" /> : null}
+                {filled ? <rect x="0" y="16" width="40" height="4" fill="oklch(1 0 0)" opacity="0.25" /> : null}
             </g>
             <path d="M9 6 h22 l-2.5 36 a3 3 0 0 1 -3 2.6 h-11 a3 3 0 0 1 -3 -2.6 z" fill="none"
                 stroke={filled ? "var(--teal)" : "oklch(1 0 0 / .18)"} strokeWidth="1.6" />
@@ -355,7 +373,13 @@ function AIInput({ dateLabel, value, setValue, onParse, onManual, onPhotoLog, is
 }) {
     const taRef = useRef<HTMLTextAreaElement>(null);
     const [focused, setFocused] = useState(false);
-    const onKey = (e: React.KeyboardEvent) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onParse(); } };
+    const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+            if (isImeComposing(e)) return;
+            e.preventDefault();
+            onParse();
+        }
+    };
 
     // Auto-grow with content (matches the home WorkoutInput), so the box is
     // never a tall empty void at rest and never clips long pastes.
@@ -374,8 +398,12 @@ function AIInput({ dateLabel, value, setValue, onParse, onManual, onPhotoLog, is
                 boxShadow: focused ? "0 0 0 3px var(--accent-glow), 0 0 26px var(--accent-glow)" : "0 0 20px var(--accent-glow)",
                 transition: "border-color .18s ease, box-shadow .18s ease",
             }}>
-                <textarea ref={taRef} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey}
+                <label htmlFor="nutrition-ai-input" className="visually-hidden">
+                    Food log notes
+                </label>
+                <textarea id="nutrition-ai-input" ref={taRef} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey}
                     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+                    enterKeyHint="send"
                     placeholder="Paste your food log… e.g. 'Breakfast: 2 eggs, 50g cereal for 40g serving…'"
                     rows={1} disabled={isParsing}
                     style={{ width: "100%", resize: "none", minHeight: 52, maxHeight: 240, overflowY: "auto", padding: "16px 70px 6px 20px", border: "none", outline: "none", background: "transparent", color: "var(--text)", fontSize: 16, lineHeight: 1.5, fontFamily: "inherit" }} />
@@ -472,7 +500,7 @@ function AddFoodModal({ open, meal, initial, onClose, onSave, isSaving }: {
 function Toast({ msg }: { msg: string }) {
     if (!msg) return null;
     return (
-        <div style={{ ...PAGE_VARS, position: "fixed", bottom: 24, left: "50%", transform: "translateX(-50%)", zIndex: 250, background: "var(--card-2)", border: "1px solid var(--accent-line)", color: "var(--text)", padding: "11px 18px", borderRadius: 12, fontSize: 14, fontWeight: 600, boxShadow: "0 12px 30px oklch(0 0 0 / .45)", display: "flex", alignItems: "center", gap: 9 }}>
+        <div className="nut-toast" style={{ ...PAGE_VARS, position: "fixed", left: "50%", transform: "translateX(-50%)", zIndex: 250, background: "var(--card-2)", border: "1px solid var(--accent-line)", color: "var(--text)", padding: "11px 18px", borderRadius: 12, fontSize: 14, fontWeight: 600, boxShadow: "0 12px 30px oklch(0 0 0 / .45)", display: "flex", alignItems: "center", gap: 9 }}>
             <Icon name="check" size={16} style={{ color: "var(--accent)" }} /> {msg}
         </div>
     );
@@ -639,40 +667,43 @@ export default function NutritionPage() {
 
     return (
         <div style={{ ...PAGE_VARS, minHeight: "100dvh", color: "var(--text)" }}>
-            {/* Calendar dot + mobile/responsive rules (media + pointer queries can't be inline) */}
+            {/* Calendar dot + container-query responsive rules (form-factor-adaptation) */}
             <style>{`
                 .rdp-logged { position: relative; }
                 .rdp-logged::after { content: ""; position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 99px; background: var(--teal); }
                 .rdp-logged.rdp-selected::after { background: var(--primary-foreground); }
 
-                /* Summary: two columns on wide, stacked on narrow */
-                .nut-summary { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 22px; align-items: stretch; }
-                @media (max-width: 760px) { .nut-summary { grid-template-columns: 1fr; } }
+                /* Container-driven layout (modern-web-guidance responsive-design / form-factor-adaptation) */
+                .nut-shell { container: nut-page / inline-size; }
+                .nut-summary { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+                @container nut-page (max-width: 720px) { .nut-summary { grid-template-columns: 1fr; } }
 
-                /* Food rows: full macro columns on wide, name+kcal on narrow.
-                   The trailing action track is a FIXED width (var --act) shared by
-                   header and rows, so every macro column lines up. Buttons are
-                   absolutely positioned within that reserved track, out of flow. */
+                /* Food rows: container-aware macro columns */
+                .nut-meal-list { container: nut-meal / inline-size; }
                 .nut-row { display: grid; grid-template-columns: 1fr 48px 48px 48px 48px 74px var(--act, 64px); align-items: center; position: relative; }
-                @media (max-width: 560px) { .nut-row { grid-template-columns: 1fr auto var(--act, 64px); column-gap: 12px; } .nut-pcf { display: none; } }
+                @container nut-meal (max-width: 520px) { .nut-row { grid-template-columns: 1fr auto var(--act, 64px); column-gap: 12px; } .nut-pcf { display: none; } }
                 @media (pointer: coarse) { .nut-row { --act: 96px; } }
 
                 /* Row actions: always visible on touch, hover-revealed on pointer-fine */
                 .nut-actions { position: absolute; right: 4px; top: 0; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; transition: opacity .15s; }
                 @media (hover: hover) and (pointer: fine) { .nut-actions { opacity: 0; } .nut-row:hover .nut-actions { opacity: 1; } }
 
-                /* Comfortable tap targets on touch devices (WCAG 2.5.8 / mobile) */
+                /* Toast clears fixed mobile bottom tab bar */
+                .nut-toast { bottom: calc(var(--mobile-tabbar-h) + 0.5rem); }
+                @media (min-width: 640px) { .nut-toast { bottom: max(1.5rem, env(safe-area-inset-bottom, 0px)); } }
+
+                /* Comfortable tap targets on touch devices (WCAG 2.5.5) */
                 @media (pointer: coarse) { .nut-tap { min-width: 44px; min-height: 44px; } }
             `}</style>
 
-            <main style={{ width: "100%", maxWidth: 1080, margin: "0 auto", paddingInline: "max(16px, env(safe-area-inset-left))", paddingTop: 8, paddingBottom: "calc(48px + env(safe-area-inset-bottom))", display: "grid", gap: 20 }}>
+            <main className="nut-shell" style={{ width: "100%", maxWidth: 896, margin: "0 auto", paddingInline: "max(16px, env(safe-area-inset-left))", paddingTop: 8, paddingBottom: 48, display: "grid", gap: 20 }}>
                 {/* Header */}
-                <div style={{ paddingTop: 24 }}>
+                <div style={{ paddingTop: 8 }}>
                     <Link to="/" style={{ fontSize: 13, color: "var(--dim)", textDecoration: "none" }}>← Back to Tracker</Link>
-                    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 20, flexWrap: "wrap", marginTop: 8 }}>
+                    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginTop: 8 }}>
                         <div>
-                            <h1 style={{ margin: 0, fontSize: 34, fontWeight: 800, letterSpacing: "-.02em", color: "var(--text)" }}>Nutrition</h1>
-                            <p style={{ margin: "8px 0 0", color: "var(--dim)", fontSize: 15 }}>
+                            <h1 className="page-title" style={{ margin: 0 }}>Nutrition</h1>
+                            <p style={{ margin: "8px 0 0", color: "var(--dim)", fontSize: 14 }}>
                                 Paste your food notes — the catalog fills in real label macros, AI scales the rest.
                             </p>
                         </div>
@@ -744,7 +775,7 @@ export default function NutritionPage() {
                         <div className="skeleton" style={{ height: 96, borderRadius: 18 }} />
                     </div>
                 ) : (
-                    <div style={{ display: "grid", gap: 16 }}>
+                    <div className="nut-meal-list" style={{ display: "grid", gap: 16 }}>
                         {groupedItems.map((g) => (
                             <MealSection key={g.meal} meal={g.meal} emoji={g.emoji} items={g.items}
                                 onAdd={(m) => openModal(m, null)}

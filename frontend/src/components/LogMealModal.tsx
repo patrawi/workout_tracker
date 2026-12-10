@@ -1,13 +1,13 @@
-import { useState, useCallback, useEffect, useRef } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import { useState, useCallback } from "react";
 import { Pencil } from "lucide-react";
-import DialogBase from "./DialogBase";
-import DropToast from "./DropToast";
+import BottomSheet from "@/components/BottomSheet";
+import DropToast from "@/components/DropToast";
 import BusyButton from "@/features/nutrition-estimation/components/BusyButton";
 import CameraCapture from "@/features/nutrition-estimation/components/CameraCapture";
 import ImageSlot, { type AttachedImage } from "@/features/nutrition-estimation/components/ImageSlot";
 import { useMealObservations } from "@/features/nutrition-estimation/hooks/useMealObservations";
 import { mealObservationApi } from "@/lib/api/mealObservations";
+import { SHEET_CANCEL_BTN_CLASS } from "@/lib/sheet-styles";
 import { estimateFromCreateOutcome, estimateFromRecalculation } from "@/features/nutrition-estimation/estimate";
 import { roundToWhole, roundToOneDecimal } from "@/features/nutrition-estimation/format";
 import type {
@@ -23,9 +23,6 @@ import type {
 const MEALS: MealType[] = ["Breakfast", "Lunch", "Dinner", "Snack"];
 
 type Step = "photo" | "details" | "result";
-
-/** Drawer gesture state: following the finger, springing back, or sliding out. */
-type SheetDrag = { kind: "idle" } | { kind: "drag"; y: number } | { kind: "settle" } | { kind: "dismiss" };
 
 // ——— Helpers ———
 
@@ -95,7 +92,7 @@ function ProvenanceList({
                     return (
                         <div
                             key={`${c.name}-${i}`}
-                            className="rounded-2xl border border-surface-300/20 bg-white/[0.02] overflow-hidden"
+                            className="rounded-2xl border border-surface-300/20 bg-[var(--color-surface-100)]/40 overflow-hidden"
                         >
                             {/* Collapsed summary — mockup: name over kcal • grams. */}
                             <div className="flex items-center justify-between gap-3 px-4 py-3.5">
@@ -105,7 +102,7 @@ function ProvenanceList({
                                     aria-expanded={open}
                                     className="flex-1 min-w-0 text-left"
                                 >
-                                    <span className="block text-sm font-medium text-white truncate">{c.name}</span>
+                                    <span className="block text-sm font-medium text-[var(--foreground)] truncate">{c.name}</span>
                                     <span className="block text-xs text-surface-400 mt-0.5 tabular-nums">
                                         {roundToWhole(c.contribution.calories.central)} kcal •{" "}
                                         {roundToWhole(c.consumed_weight_g.central)} g
@@ -117,7 +114,7 @@ function ProvenanceList({
                                     aria-expanded={open}
                                     aria-label={`Edit ${c.name}`}
                                     className={`shrink-0 rounded-full p-2 transition active:scale-90 ${
-                                        open ? "text-emerald-300 bg-emerald-500/10" : "text-surface-300 hover:bg-white/5"
+                                        open ? "text-emerald-300 bg-emerald-500/10" : "text-surface-300 hover:bg-[var(--color-surface-200)]/60"
                                     }`}
                                 >
                                     <Pencil size={16} aria-hidden />
@@ -161,7 +158,7 @@ function ProvenanceList({
                                             onChange={(e) => setRefName(e.target.value)}
                                             placeholder="ชื่ออาหาร เช่น หมูแดดเดียว"
                                             maxLength={120}
-                                            className="glass-input w-full px-3 py-2 text-sm text-white"
+                                            className="glass-input w-full px-3 py-2 text-sm text-[var(--foreground)]"
                                         />
                                     )}
 
@@ -198,7 +195,7 @@ function MacroField({ label, value, onChange }: { label: string; value: string; 
                 inputMode="decimal"
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
-                className="glass-input w-full px-3 py-2 text-sm text-white tabular-nums"
+                className="glass-input w-full px-3 py-2 text-sm text-[var(--foreground)] tabular-nums"
             />
         </label>
     );
@@ -308,79 +305,16 @@ export default function LogMealModal({ open, onClose, defaultDate, onLogged }: L
         setStep("photo");
     }, []);
 
-    // ——— Drawer drag-to-dismiss (iOS sheet): pull the grabber/header down ———
+    // ——— Close: the shared shell animates out, then this runs ———
 
     const handleClose = useCallback(() => {
+        // Drop any in-flight toast with the sheet — a stale one must not re-drop
+        // when the modal is opened again.
+        setToast(null);
         // The toast lands as the modal clears — the page behind shows fresh totals.
         if (confirmed) onLogged("Logged — daily totals updated");
         onClose();
     }, [confirmed, onLogged, onClose]);
-
-    const [sheetDrag, setSheetDrag] = useState<SheetDrag>({ kind: "idle" });
-    const dragInfoRef = useRef({ startY: 0, lastY: 0, lastT: 0, velocity: 0 });
-    const sheetTimerRef = useRef<number | null>(null);
-
-    useEffect(() => () => {
-        if (sheetTimerRef.current !== null) window.clearTimeout(sheetTimerRef.current);
-    }, []);
-
-    /** Slide the sheet out (gravity ease-in), then run the real close — the
-     *  single exit path for backdrop taps, ✕/Cancel, and the drag gesture. */
-    const dismissSheet = useCallback(() => {
-        if (sheetDrag.kind === "dismiss" || sheetDrag.kind === "settle") return;
-        setSheetDrag({ kind: "dismiss" });
-        sheetTimerRef.current = window.setTimeout(handleClose, 300);
-    }, [handleClose, sheetDrag.kind]);
-
-    const beginSheetDrag = useCallback(
-        (e: ReactPointerEvent) => {
-            if (sheetDrag.kind !== "idle") return;
-            if (e.pointerType === "mouse" && e.button !== 0) return;
-            dragInfoRef.current = { startY: e.clientY, lastY: e.clientY, lastT: e.timeStamp, velocity: 0 };
-            setSheetDrag({ kind: "drag", y: 0 });
-        },
-        [sheetDrag.kind],
-    );
-
-    useEffect(() => {
-        if (sheetDrag.kind !== "drag") return;
-        const move = (e: PointerEvent) => {
-            const d = dragInfoRef.current;
-            d.velocity = (e.clientY - d.lastY) / Math.max(1, e.timeStamp - d.lastT);
-            d.lastY = e.clientY;
-            d.lastT = e.timeStamp;
-            // Rubber-band the top: the sheet only follows downward.
-            setSheetDrag({ kind: "drag", y: Math.max(0, e.clientY - d.startY) });
-        };
-        const end = () => {
-            const d = dragInfoRef.current;
-            const y = Math.max(0, d.lastY - d.startY);
-            const flung = d.velocity > 0.6;
-            if (y > 120 || (flung && y > 24)) {
-                dismissSheet();
-            } else {
-                setSheetDrag({ kind: "settle" });
-                sheetTimerRef.current = window.setTimeout(() => setSheetDrag({ kind: "idle" }), 320);
-            }
-        };
-        window.addEventListener("pointermove", move, { passive: true });
-        window.addEventListener("pointerup", end);
-        window.addEventListener("pointercancel", end);
-        return () => {
-            window.removeEventListener("pointermove", move);
-            window.removeEventListener("pointerup", end);
-            window.removeEventListener("pointercancel", end);
-        };
-    }, [sheetDrag.kind, dismissSheet]);
-
-    const sheetStyle =
-        sheetDrag.kind === "drag"
-            ? { transform: `translateY(${sheetDrag.y}px)`, transition: "none", willChange: "transform" }
-            : sheetDrag.kind === "settle"
-                ? { transform: "translateY(0px)", transition: "transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)" }
-                : sheetDrag.kind === "dismiss"
-                    ? { transform: "translateY(100%)", transition: "transform 0.3s cubic-bezier(0.55, 0, 1, 0.45)" }
-                    : undefined;
 
     // Result state
     const [outcome, setOutcome] = useState<CreateOutcome | null>(null);
@@ -499,8 +433,6 @@ export default function LogMealModal({ open, onClose, defaultDate, onLogged }: L
         }
     }, [outcome, confirm, showToast]);
 
-    if (!open) return null;
-
     const stepLabels: Record<Step, string> = {
         photo: "Step 1 of 3 — Photo",
         details: "Step 2 of 3 — Details",
@@ -510,258 +442,25 @@ export default function LogMealModal({ open, onClose, defaultDate, onLogged }: L
     const busy = isInterpreting || isCreating || isConfirming || isUpdatingMacros;
 
     return (
-        <DialogBase open={open} onClose={dismissSheet} ariaLabel="Log a meal" drawer>
-            <div
-                className="glass-card w-full flex flex-col animate-sheet-up max-h-[92dvh] overflow-hidden rounded-t-3xl sm:rounded-2xl"
-                style={sheetStyle}
-            >
-                {/* Drag surface: grabber + header. Pull down to dismiss — past
-                    the threshold (or with a fling) the sheet slides out, else it
-                    springs back. touch-action:none keeps the gesture ours. */}
-                <div
-                    onPointerDown={beginSheetDrag}
-                    style={{ touchAction: "none" }}
-                    className="cursor-grab active:cursor-grabbing"
-                >
-                    {/* iOS sheet grabber */}
-                    <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/15" />
-
-                    {/* Header */}
-                    <div className="px-5 pt-3 pb-4 sm:px-6 border-b border-surface-300/30">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <h2 className="text-xl font-bold text-white">Log a meal</h2>
-                                <p className="text-sm text-surface-400 mt-1">{stepLabels[step]}</p>
-                            </div>
-                            {/* Mobile closes via swipe or backdrop tap — the ✕ is desktop-only. */}
-                            <button
-                                type="button"
-                                onClick={dismissSheet}
-                                className="hidden sm:block text-surface-400 hover:text-white transition text-xl px-2 py-1 rounded-lg hover:bg-surface-200/50 active:scale-90"
-                                aria-label="Close log meal modal"
-                            >
-                                ✕
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Body — keyed remount per step drives the push/pop transition. */}
-                <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-                    <div key={step} className={direction === "forward" ? "step-in-right" : "step-in-left"}>
-                        {/* ——— Step 1: photo ——— */}
-                        {step === "photo" && (
-                            <div className="space-y-4">
-                                {/* Camera-first capture (design: แนบรูป AI) — the
-                                    viewfinder owns the top of the step, always. */}
-                                <CameraCapture onAttach={handleCaptured} onError={setImageError} />
-
-                                {imageError && (
-                                    <p role="alert" className="text-xs text-amber-400">
-                                        {imageError}
-                                    </p>
-                                )}
-
-                                {/* The captured photo lands below the camera, appearing
-                                    only after a capture/pick — the camera never moves. */}
-                                {beforeImage && (
-                                    <CapturedPhotoCard
-                                        label="รูปก่อนกิน"
-                                        image={beforeImage}
-                                        onRemove={() => setBeforeImage(null)}
-                                    />
-                                )}
-                            </div>
-                        )}
-
-                        {/* ——— Step 2: details ——— */}
-                        {step === "details" && (
-                            <>
-                            <div className="space-y-4">
-                                <div>
-                                    <label htmlFor="log-meal-name" className="text-xs text-surface-400 block mb-1.5">
-                                        Menu name <span className="text-surface-300/60">(optional — the AI can name it)</span>
-                                    </label>
-                                    <input
-                                        id="log-meal-name"
-                                        type="text"
-                                        value={menuName}
-                                        onChange={(e) => setMenuName(e.target.value)}
-                                        placeholder="e.g. Khao man gai / ข้าวมันไก่"
-                                        className="glass-input w-full px-3 py-2.5 text-sm text-white"
-                                    />
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    <div>
-                                        <label htmlFor="log-meal-type" className="text-xs text-surface-400 block mb-1.5">
-                                            Meal
-                                        </label>
-                                        <select
-                                            id="log-meal-type"
-                                            value={meal}
-                                            onChange={(e) => setMeal(e.target.value as MealType)}
-                                            className="glass-input w-full px-3 py-2.5 text-sm text-white"
-                                        >
-                                            {MEALS.map((m) => (
-                                                <option key={m} value={m}>
-                                                    {m}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label htmlFor="log-meal-date" className="text-xs text-surface-400 block mb-1.5">
-                                            Date
-                                        </label>
-                                        <input
-                                            id="log-meal-date"
-                                            type="date"
-                                            value={date}
-                                            onChange={(e) => setDate(e.target.value)}
-                                            className="glass-input w-full px-3 py-2 text-sm text-white"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label htmlFor="log-meal-source" className="text-xs text-surface-400 block mb-1.5">
-                                            Meal source <span className="text-surface-300/60">(optional)</span>
-                                        </label>
-                                        <input
-                                            id="log-meal-source"
-                                            type="text"
-                                            value={mealSource}
-                                            onChange={(e) => setMealSource(e.target.value)}
-                                            placeholder="e.g. Canteen, home-cooked"
-                                            className="glass-input w-full px-3 py-2.5 text-sm text-white"
-                                        />
-                                    </div>
-                                </div>
-
-                                {/* Additional info becomes authoritative constraints for the AI (ADR 0028). */}
-                                <div>
-                                    <label htmlFor="log-user-note" className="text-xs text-surface-400 block mb-1.5">
-                                        Additional info <span className="text-surface-300/60">(optional — weights you know, what you skipped)</span>
-                                    </label>
-                                    <textarea
-                                        id="log-user-note"
-                                        value={userNote}
-                                        onChange={(e) => setUserNote(e.target.value)}
-                                        rows={2}
-                                        maxLength={500}
-                                        placeholder="e.g. ข้าวเหนียว 150 g, หมูพวง 180 g, ไม่กินน้ำจิ้ม"
-                                        className="glass-input w-full px-3 py-2.5 text-sm text-white resize-none"
-                                    />
-                                </div>
-
-                                <div className="space-y-3">
-                                    <ImageSlot
-                                        label="Before photo"
-                                        required
-                                        inputLabel="Before photo"
-                                        image={beforeImage}
-                                        onAttach={setBeforeImage}
-                                        onRemove={() => setBeforeImage(null)}
-                                        onError={setImageError}
-                                    />
-
-                                    {imageError && (
-                                        <p role="alert" className="text-xs text-amber-400">
-                                            {imageError}
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-
-                            <p className="text-[11px] text-surface-400">
-                                Analyzing saves and logs the meal automatically with the AI's estimate —
-                                adjust any component afterwards from its provenance row below.
-                            </p>
-                            </>
-                        )}
-
-                        {/* ——— Step 3: result ——— */}
-                        {step === "result" && outcome && (
-                        <>
-                            {confirmed ? (
-                                <p className="text-xs text-emerald-300 flex items-center gap-1.5">
-                                    <span aria-hidden>✓</span> Logged — included in today's totals
-                                </p>
-                            ) : (
-                                <p className="text-xs text-amber-300">
-                                    Saved as a draft — not in today's totals yet. Press Confirm &amp; log below.
-                                </p>
-                            )}
-
-                            {outcome.match.tier === "gap" && (
-                                <p className="text-xs text-surface-400">
-                                    Some components had no catalog match — their numbers are coarse
-                                    kind-prior estimates (marked below).
-                                </p>
-                            )}
-
-                            {beforeImage && (
-                                <img
-                                    src={beforeImage.dataUrl}
-                                    alt="Attached meal photo"
-                                    className="w-full max-h-64 object-cover rounded-xl border border-surface-300/20"
-                                />
-                            )}
-
-                            {estimate && (
-                                <div className="space-y-3">
-                                    {/* Central estimate only — no ranges (ADR 0030). */}
-                                    <div className="rounded-xl border border-surface-300/20 p-4">
-                                        <div className="flex items-baseline justify-between">
-                                            <span className="text-3xl font-bold text-white tabular-nums">
-                                                {roundToWhole(estimate.calculation.nutrients.calories.central)}
-                                            </span>
-                                            <span className="text-sm text-surface-400">kcal</span>
-                                        </div>
-                                        <div className="grid grid-cols-3 gap-2 mt-3">
-                                            <div className="rounded-lg bg-surface-100/50 px-3 py-2">
-                                                <span className="block text-[11px] text-surface-400">Protein</span>
-                                                <span className="text-sm font-semibold text-white tabular-nums">
-                                                    {roundToOneDecimal(estimate.calculation.nutrients.protein.central)} g
-                                                </span>
-                                            </div>
-                                            <div className="rounded-lg bg-surface-100/50 px-3 py-2">
-                                                <span className="block text-[11px] text-surface-400">Carbs</span>
-                                                <span className="text-sm font-semibold text-white tabular-nums">
-                                                    {roundToOneDecimal(estimate.calculation.nutrients.carbs.central)} g
-                                                </span>
-                                            </div>
-                                            <div className="rounded-lg bg-surface-100/50 px-3 py-2">
-                                                <span className="block text-[11px] text-surface-400">Fat</span>
-                                                <span className="text-sm font-semibold text-white tabular-nums">
-                                                    {roundToOneDecimal(estimate.calculation.nutrients.fat.central)} g
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <ProvenanceList
-                                        perComponent={
-                                            (updated ?? outcome).observation.calculation?.per_component ?? []
-                                        }
-                                        onSave={handleSaveMacros}
-                                        onSaveReference={handleSaveReference}
-                                        saving={isUpdatingMacros}
-                                    />
-                                </div>
-                            )}
-                        </>
-                        )}
-                    </div>
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center justify-end gap-3 p-5 pt-4 sm:p-6 sm:pt-4 border-t border-surface-300/30">
+        <BottomSheet
+            open={open}
+            onClose={handleClose}
+            title="Log a meal"
+            subtitle={stepLabels[step]}
+            ariaLabel="Log a meal"
+            overlay={
+                toast ? (
+                    <DropToast key={toast.id} message={toast.message} onDone={() => setToast(null)} />
+                ) : null
+            }
+            footer={(dismiss) => (
+                <div className="flex items-center justify-end gap-3">
                     {step === "photo" && (
                         <>
                             <button
                                 type="button"
-                                onClick={dismissSheet}
-                                className="px-5 py-3 rounded-xl text-sm font-medium text-surface-400 hover:text-white hover:bg-surface-200/50 transition active:scale-[0.97]"
+                                onClick={dismiss}
+                                className={`inline-flex ${SHEET_CANCEL_BTN_CLASS}`}
                             >
                                 Cancel
                             </button>
@@ -769,7 +468,7 @@ export default function LogMealModal({ open, onClose, defaultDate, onLogged }: L
                                 type="button"
                                 onClick={goDetails}
                                 disabled={!beforeImage}
-                                className="btn-primary text-sm transition active:scale-[0.97]"
+                                className="btn-primary min-h-11 text-sm transition active:scale-[0.97]"
                             >
                                 Next
                             </button>
@@ -782,7 +481,7 @@ export default function LogMealModal({ open, onClose, defaultDate, onLogged }: L
                                 type="button"
                                 onClick={goBackToPhoto}
                                 disabled={busy}
-                                className="px-5 py-3 rounded-xl text-sm font-medium text-surface-400 hover:text-white hover:bg-surface-200/50 transition active:scale-[0.97] disabled:opacity-50"
+                                className={`inline-flex ${SHEET_CANCEL_BTN_CLASS}`}
                             >
                                 Back
                             </button>
@@ -791,7 +490,7 @@ export default function LogMealModal({ open, onClose, defaultDate, onLogged }: L
                                 busy={busy}
                                 busyLabel="Analyzing…"
                                 disabled={busy || !beforeImage}
-                                className="btn-primary text-sm flex items-center gap-2"
+                                className="btn-primary min-h-11 text-sm flex items-center gap-2"
                             >
                                 Analyze photo
                             </BusyButton>
@@ -802,8 +501,8 @@ export default function LogMealModal({ open, onClose, defaultDate, onLogged }: L
                         confirmed ? (
                             <button
                                 type="button"
-                                onClick={dismissSheet}
-                                className="px-5 py-2.5 rounded-xl text-sm font-medium text-surface-400 hover:text-white hover:bg-surface-200/50 transition-colors"
+                                onClick={dismiss}
+                                className={`inline-flex ${SHEET_CANCEL_BTN_CLASS}`}
                             >
                                 Done
                             </button>
@@ -811,8 +510,8 @@ export default function LogMealModal({ open, onClose, defaultDate, onLogged }: L
                             <>
                                 <button
                                     type="button"
-                                    onClick={dismissSheet}
-                                    className="px-5 py-2.5 rounded-xl text-sm font-medium text-surface-400 hover:text-white hover:bg-surface-200/50 transition active:scale-[0.97]"
+                                    onClick={dismiss}
+                                    className={`inline-flex ${SHEET_CANCEL_BTN_CLASS}`}
                                 >
                                     Cancel
                                 </button>
@@ -821,7 +520,7 @@ export default function LogMealModal({ open, onClose, defaultDate, onLogged }: L
                                     busy={isConfirming}
                                     busyLabel="Logging…"
                                     disabled={busy || !estimate}
-                                    className="btn-primary text-sm flex items-center gap-2"
+                                    className="btn-primary min-h-11 text-sm flex items-center gap-2"
                                 >
                                     Confirm &amp; log
                                 </BusyButton>
@@ -829,10 +528,213 @@ export default function LogMealModal({ open, onClose, defaultDate, onLogged }: L
                         )
                     )}
                 </div>
-            </div>
+            )}
+        >
+            {/* Keyed remount per step drives the push/pop transition. */}
+            <div key={step} className={`space-y-5 ${direction === "forward" ? "step-in-right" : "step-in-left"}`}>
+                {/* ——— Step 1: photo ——— */}
+                {step === "photo" && (
+                    <div className="space-y-4">
+                        {/* Camera-first capture (design: แนบรูป AI) — the
+                            viewfinder owns the top of the step, always. */}
+                        <CameraCapture onAttach={handleCaptured} onError={setImageError} />
 
-            {/* Top toast — drops from the screen edge, auto-lifts after 4s. */}
-            {toast && <DropToast key={toast.id} message={toast.message} onDone={() => setToast(null)} />}
-        </DialogBase>
+                        {imageError && (
+                            <p role="alert" className="text-xs text-amber-400">
+                                {imageError}
+                            </p>
+                        )}
+
+                        {/* The captured photo lands below the camera, appearing
+                            only after a capture/pick — the camera never moves. */}
+                        {beforeImage && (
+                            <CapturedPhotoCard
+                                label="รูปก่อนกิน"
+                                image={beforeImage}
+                                onRemove={() => setBeforeImage(null)}
+                            />
+                        )}
+                    </div>
+                )}
+
+                {/* ——— Step 2: details ——— */}
+                {step === "details" && (
+                    <>
+                    <div className="space-y-4">
+                        <div>
+                            <label htmlFor="log-meal-name" className="text-xs text-surface-400 block mb-1.5">
+                                Menu name <span className="text-surface-300/60">(optional — the AI can name it)</span>
+                            </label>
+                            <input
+                                id="log-meal-name"
+                                type="text"
+                                value={menuName}
+                                onChange={(e) => setMenuName(e.target.value)}
+                                placeholder="e.g. Khao man gai / ข้าวมันไก่"
+                                className="glass-input w-full px-3 py-2.5 text-sm text-[var(--foreground)]"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label htmlFor="log-meal-type" className="text-xs text-surface-400 block mb-1.5">
+                                    Meal
+                                </label>
+                                <select
+                                    id="log-meal-type"
+                                    value={meal}
+                                    onChange={(e) => setMeal(e.target.value as MealType)}
+                                    className="glass-input w-full px-3 py-2.5 text-sm text-[var(--foreground)]"
+                                >
+                                    {MEALS.map((m) => (
+                                        <option key={m} value={m}>
+                                            {m}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label htmlFor="log-meal-date" className="text-xs text-surface-400 block mb-1.5">
+                                    Date
+                                </label>
+                                <input
+                                    id="log-meal-date"
+                                    type="date"
+                                    value={date}
+                                    onChange={(e) => setDate(e.target.value)}
+                                    className="glass-input w-full px-3 py-2 text-sm text-[var(--foreground)]"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="log-meal-source" className="text-xs text-surface-400 block mb-1.5">
+                                    Meal source <span className="text-surface-300/60">(optional)</span>
+                                </label>
+                                <input
+                                    id="log-meal-source"
+                                    type="text"
+                                    value={mealSource}
+                                    onChange={(e) => setMealSource(e.target.value)}
+                                    placeholder="e.g. Canteen, home-cooked"
+                                    className="glass-input w-full px-3 py-2.5 text-sm text-[var(--foreground)]"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Additional info becomes authoritative constraints for the AI (ADR 0028). */}
+                        <div>
+                            <label htmlFor="log-user-note" className="text-xs text-surface-400 block mb-1.5">
+                                Additional info <span className="text-surface-300/60">(optional — weights you know, what you skipped)</span>
+                            </label>
+                            <textarea
+                                id="log-user-note"
+                                value={userNote}
+                                onChange={(e) => setUserNote(e.target.value)}
+                                rows={2}
+                                maxLength={500}
+                                placeholder="e.g. ข้าวเหนียว 150 g, หมูพวง 180 g, ไม่กินน้ำจิ้ม"
+                                className="glass-input w-full px-3 py-2.5 text-sm text-[var(--foreground)] resize-none"
+                            />
+                        </div>
+
+                        <div className="space-y-3">
+                            <ImageSlot
+                                label="Before photo"
+                                required
+                                inputLabel="Before photo"
+                                image={beforeImage}
+                                onAttach={setBeforeImage}
+                                onRemove={() => setBeforeImage(null)}
+                                onError={setImageError}
+                            />
+
+                            {imageError && (
+                                <p role="alert" className="text-xs text-amber-400">
+                                    {imageError}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+
+                    <p className="text-[11px] text-surface-400">
+                        Analyzing saves and logs the meal automatically with the AI's estimate —
+                        adjust any component afterwards from its provenance row below.
+                    </p>
+                    </>
+                )}
+
+                {/* ——— Step 3: result ——— */}
+                {step === "result" && outcome && (
+                    <>
+                    {confirmed ? (
+                        <p className="text-xs text-emerald-300 flex items-center gap-1.5">
+                            <span aria-hidden>✓</span> Logged — included in today's totals
+                        </p>
+                    ) : (
+                        <p className="text-xs text-amber-300">
+                            Saved as a draft — not in today's totals yet. Press Confirm &amp; log below.
+                        </p>
+                    )}
+
+                    {outcome.match.tier === "gap" && (
+                        <p className="text-xs text-surface-400">
+                            Some components had no catalog match — their numbers are coarse
+                            kind-prior estimates (marked below).
+                        </p>
+                    )}
+
+                    {beforeImage && (
+                        <img
+                            src={beforeImage.dataUrl}
+                            alt="Attached meal photo"
+                            className="w-full max-h-64 object-cover rounded-xl border border-surface-300/20"
+                        />
+                    )}
+
+                    {estimate && (
+                        <div className="space-y-3">
+                            {/* Central estimate only — no ranges (ADR 0030). */}
+                            <div className="rounded-xl border border-surface-300/20 p-4">
+                                <div className="flex items-baseline justify-between">
+                                    <span className="text-3xl font-bold text-[var(--foreground)] tabular-nums">
+                                        {roundToWhole(estimate.calculation.nutrients.calories.central)}
+                                    </span>
+                                    <span className="text-sm text-surface-400">kcal</span>
+                                </div>
+                                <div className="grid grid-cols-3 gap-2 mt-3">
+                                    <div className="rounded-lg bg-surface-100/50 px-3 py-2">
+                                        <span className="block text-[11px] text-surface-400">Protein</span>
+                                        <span className="text-sm font-semibold text-[var(--foreground)] tabular-nums">
+                                            {roundToOneDecimal(estimate.calculation.nutrients.protein.central)} g
+                                        </span>
+                                    </div>
+                                    <div className="rounded-lg bg-surface-100/50 px-3 py-2">
+                                        <span className="block text-[11px] text-surface-400">Carbs</span>
+                                        <span className="text-sm font-semibold text-[var(--foreground)] tabular-nums">
+                                            {roundToOneDecimal(estimate.calculation.nutrients.carbs.central)} g
+                                        </span>
+                                    </div>
+                                    <div className="rounded-lg bg-surface-100/50 px-3 py-2">
+                                        <span className="block text-[11px] text-surface-400">Fat</span>
+                                        <span className="text-sm font-semibold text-[var(--foreground)] tabular-nums">
+                                            {roundToOneDecimal(estimate.calculation.nutrients.fat.central)} g
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <ProvenanceList
+                                perComponent={
+                                    (updated ?? outcome).observation.calculation?.per_component ?? []
+                                }
+                                onSave={handleSaveMacros}
+                                onSaveReference={handleSaveReference}
+                                saving={isUpdatingMacros}
+                            />
+                        </div>
+                    )}
+                    </>
+                )}
+            </div>
+        </BottomSheet>
     );
 }
