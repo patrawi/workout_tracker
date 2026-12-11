@@ -1,5 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, X, BookOpen } from "lucide-react";
+import { SheetGrabber } from "@/components/BottomSheet";
+import {
+    SHEET_CLOSE_BTN_CLASS,
+    SHEET_SAFE_AREA_STYLE,
+    SHEET_SCRIM_CLASS,
+} from "@/lib/sheet-styles";
 import { KB_CATEGORIES, KB_ARTICLES, findArticle, type KBArticle } from "../data/knowledge";
 
 function ArticleBody({ a }: { a: KBArticle }) {
@@ -29,6 +35,8 @@ interface KnowledgeDrawerProps {
     onClose: () => void;
 }
 
+/** Knowledge-base drawer: a bottom-to-top sheet on phones, the classic
+ * right-side panel on sm+ — same shell as {@link ChatHistoryDrawer}. */
 export function KnowledgeDrawer({ open, articleId, initialCat, onClose }: KnowledgeDrawerProps) {
     const [view, setView] = useState<"browse" | "article">(articleId ? "article" : "browse");
     const [current, setCurrent] = useState<string | null>(articleId ?? null);
@@ -47,6 +55,16 @@ export function KnowledgeDrawer({ open, articleId, initialCat, onClose }: Knowle
         setWasOpen(false);
     }
 
+    // Esc closes — the drawer is a plain element, so it needs its own handler.
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") onClose();
+        };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [open, onClose]);
+
     const article = current ? findArticle(current) : null;
     const articles = KB_ARTICLES[cat] ?? [];
 
@@ -54,39 +72,51 @@ export function KnowledgeDrawer({ open, articleId, initialCat, onClose }: Knowle
         <>
             <div
                 onClick={onClose}
-                className="fixed inset-0 bg-black/50 z-40 transition-opacity duration-300"
+                className={`fixed inset-0 z-40 ${SHEET_SCRIM_CLASS} transition-opacity duration-300 motion-reduce:transition-none`}
                 style={{ opacity: open ? 1 : 0, pointerEvents: open ? "auto" : "none" }}
                 aria-hidden="true"
             />
             <aside
-                className="fixed top-0 right-0 bottom-0 w-[440px] max-w-[92%] z-50 bg-[var(--background)] border-l border-[var(--border)] flex flex-col shadow-2xl transition-transform duration-300"
-                style={{ transform: open ? "translateX(0)" : "translateX(100%)" }}
+                // Mobile: bottom sheet. Desktop: right-hand panel. `.glass-card` is
+                // the documented panel material — the background token keeps the
+                // article text readable.
+                className={`glass-card fixed z-50 flex flex-col overflow-hidden bg-[var(--background)]/92 drawer-slide inset-x-0 bottom-0 top-auto max-h-[85dvh] rounded-t-2xl rounded-b-none ${
+                    open ? "translate-y-0 sm:translate-y-0 sm:translate-x-0" : "translate-y-full sm:translate-y-0 sm:translate-x-full"
+                } sm:inset-y-0 sm:right-0 sm:left-auto sm:top-0 sm:bottom-0 sm:w-[440px] sm:max-w-[92%] sm:max-h-none sm:rounded-none`}
+                aria-label="Knowledge base"
+                aria-hidden={!open}
+                inert={!open}
             >
-                <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
-                    <div className="flex items-center gap-2.5">
+                <SheetGrabber />
+
+                <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-[var(--border)]">
+                    <div className="flex items-center gap-2.5 min-w-0">
                         {view === "article" && (
                             <button
                                 type="button"
                                 onClick={() => setView("browse")}
-                                className="grid place-items-center w-8 h-8 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                className="grid place-items-center shrink-0 w-11 h-11 sm:w-9 sm:h-9 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                                 aria-label="Back"
                             >
-                                <ChevronLeft className="w-4 h-4" />
+                                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                             </button>
                         )}
-                        <span className="font-bold text-[var(--foreground)]">📚 Knowledge base</span>
+                        <span className="min-w-0 truncate font-bold text-[var(--foreground)]">📚 Knowledge base</span>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="grid place-items-center w-8 h-8 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                        aria-label="Close"
+                        className={SHEET_CLOSE_BTN_CLASS}
+                        aria-label="Close knowledge base"
                     >
-                        <X className="w-4 h-4" />
+                        <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-5">
+                <div
+                    className="flex-1 overflow-y-auto p-5"
+                    style={SHEET_SAFE_AREA_STYLE}
+                >
                     {view === "browse" ? (
                         <div className="grid gap-4">
                             <div className="flex gap-2 flex-wrap">
@@ -95,7 +125,7 @@ export function KnowledgeDrawer({ open, articleId, initialCat, onClose }: Knowle
                                         key={c.id}
                                         type="button"
                                         onClick={() => setCat(c.id)}
-                                        className={`px-3 py-1.5 rounded-full text-[13px] font-semibold border ${
+                                        className={`min-h-11 px-3 rounded-full text-[13px] font-semibold border ${
                                             cat === c.id
                                                 ? "border-[var(--primary)]/40 bg-[var(--primary)]/10 text-[var(--primary)]"
                                                 : "border-[var(--border)] text-[var(--muted-foreground)]"
@@ -117,10 +147,10 @@ export function KnowledgeDrawer({ open, articleId, initialCat, onClose }: Knowle
                                                 setCurrent(art.id);
                                                 setView("article");
                                             }}
-                                            className="text-left p-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/40 transition"
+                                            className="min-w-0 text-left p-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/40 transition"
                                         >
                                             <div className="flex justify-between gap-2.5">
-                                                <span className="font-bold text-[var(--foreground)]">{art.title}</span>
+                                                <span className="min-w-0 font-bold text-[var(--foreground)]">{art.title}</span>
                                                 <span className="text-xs text-[var(--muted-foreground)] whitespace-nowrap">{art.read}</span>
                                             </div>
                                             <div className="text-[13px] text-[var(--muted-foreground)] mt-1 leading-snug">{art.summary}</div>
@@ -130,7 +160,7 @@ export function KnowledgeDrawer({ open, articleId, initialCat, onClose }: Knowle
                             )}
                         </div>
                     ) : article ? (
-                        <div>
+                        <div className="min-w-0">
                             <div className="text-xs font-bold text-[var(--primary)] uppercase tracking-wide">{article.tag}</div>
                             <h2 className="mt-1.5 mb-4 text-2xl font-extrabold text-[var(--foreground)]">{article.title}</h2>
                             <ArticleBody a={article} />
