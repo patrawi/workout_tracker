@@ -17,7 +17,10 @@ export function CoachPersona({ onPlanWeek }: { onPlanWeek: () => void }) {
                     >
                         <Sparkles className="w-9 h-9" />
                     </div>
-                    <div className="flex-1 min-w-[260px]">
+                    {/* min-w-0 + a flex basis instead of min-w-[260px]: a 260px
+                        floor overflowed the 360px card once page + card padding
+                        were subtracted. */}
+                    <div className="flex-1 min-w-0 basis-[220px]">
                         <div className="text-2xl font-semibold text-[var(--foreground)] leading-tight">Coach Mali</div>
                         <p className="mt-2.5 leading-relaxed text-[var(--muted-foreground)] text-[15px]">
                             <span className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]/70 mr-2 font-mono">

@@ -194,7 +194,7 @@ export default function CameraCapture({ onAttach, onError }: CameraCaptureProps)
                         }}
                         aria-pressed={torchOn}
                         aria-label={torchOn ? "ปิดไฟฉาย" : "เปิดไฟฉาย"}
-                        className={`absolute left-3 top-3 rounded-full bg-black/45 p-2.5 text-white backdrop-blur-sm transition active:scale-90 ${
+                        className={`absolute left-3 top-3 inline-flex items-center justify-center rounded-full bg-black/45 p-2.5 text-white backdrop-blur-sm transition active:scale-90 ${
                             torchOn ? "text-amber-300" : ""
                         }`}
                     >
@@ -208,7 +208,7 @@ export default function CameraCapture({ onAttach, onError }: CameraCaptureProps)
                             void startCamera(facing === "environment" ? "user" : "environment");
                         }}
                         aria-label="สลับกล้องหลัง/หน้า"
-                        className="absolute right-3 top-3 rounded-full bg-black/45 p-2.5 text-white backdrop-blur-sm transition active:scale-90"
+                        className="absolute right-3 top-3 inline-flex items-center justify-center rounded-full bg-black/45 p-2.5 text-white backdrop-blur-sm transition active:scale-90"
                     >
                         <SwitchCamera size={18} aria-hidden />
                     </button>
@@ -233,7 +233,7 @@ export default function CameraCapture({ onAttach, onError }: CameraCaptureProps)
                     type="button"
                     onClick={() => galleryInputRef.current?.click()}
                     aria-label="เลือกรูปจากแกลเลอรี"
-                    className="rounded-full border border-surface-300/40 p-2.5 text-surface-300 transition active:scale-90 hover:bg-white/5"
+                    className="inline-flex items-center justify-center rounded-full border border-surface-300/40 p-2.5 text-surface-300 transition active:scale-90 hover:bg-white/5"
                 >
                     <Images size={18} aria-hidden />
                 </button>

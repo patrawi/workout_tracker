@@ -78,7 +78,7 @@ function buildUpperFlexRows(data: CoachPlanGrouped): UpperFlexRow[] {
 function DayCard({ day, rows }: { day: PlanDayType; rows: PlanRow[] }) {
   const updated = formatUpdated(rows);
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden min-w-0">
       <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
         <span className="font-bold text-[var(--foreground)]">{day} Day</span>
         {updated && (
@@ -119,7 +119,7 @@ function UpperFlexCard({ rows }: { rows: UpperFlexRow[] }) {
   if (rows.length === 0) return null;
 
   return (
-    <div className="rounded-2xl border border-[oklch(0.68_0.14_230)]/45 bg-[var(--card)] overflow-hidden">
+    <div className="rounded-2xl border border-[oklch(0.68_0.14_230)]/45 bg-[var(--card)] overflow-hidden min-w-0">
       <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
         <div>
           <span className="font-bold text-[var(--foreground)]">Upper Flex</span>
@@ -169,7 +169,7 @@ export function PlanView() {
   });
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-2 grid gap-4">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-2 grid grid-cols-[minmax(0,1fr)] gap-4 min-w-0">
       {isLoading && <p className="text-[var(--muted-foreground)] text-sm">Loading plan…</p>}
       {isError && <p className="text-[oklch(0.72_0.14_25)] text-sm">Couldn’t load the plan.</p>}
 

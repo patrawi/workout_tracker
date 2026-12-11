@@ -162,7 +162,9 @@ export default function RecentLogs({ workouts, isLoading, onEdit, onDelete, onAd
                 </h2>
             </div>
 
-            <div className="grid gap-6">
+            {/* minmax(0,1fr): an implicit auto grid track would be floored by the
+                min-content of a card's set rows, widening the page on phones. */}
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
                 {isLoading && workouts.length === 0 ? (
                     <>
                         <SkeletonCard />

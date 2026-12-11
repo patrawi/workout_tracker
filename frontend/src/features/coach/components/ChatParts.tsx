@@ -20,23 +20,26 @@ export function CoachAvatar({ size = 34 }: { size?: number }) {
 function BubbleImpl({ m }: { m: CoachMessage }) {
     const user = m.role === "user";
     return (
-        <div className={`flex gap-3 items-start ${user ? "flex-row-reverse" : ""}`}>
+        // min-w-0 on both the row and the bubble column: without it the flex
+        // min-content width of a Markdown table pushes the bubble (and the page)
+        // wider than the viewport on mobile.
+        <div className={`flex gap-3 items-start min-w-0 ${user ? "flex-row-reverse" : ""}`}>
             {!user && <CoachAvatar />}
             <div className="max-w-[88%] sm:max-w-[78%] min-w-0 flex flex-col gap-1.5">
                 {!user && m.reasoning ? (
-                    <details className="rounded-xl border border-[var(--border)] bg-[var(--card)]/60 text-[13px] text-[var(--muted-foreground)]">
+                    <details className="rounded-xl border border-[var(--border)] bg-[var(--card)]/60 text-[13px] text-[var(--muted-foreground)] min-w-0">
                         <summary className="cursor-pointer select-none px-3 py-2.5 min-h-11 flex items-center font-semibold">
                             💭 Show thinking
                         </summary>
-                        <div className="px-3 pb-2.5 pt-1 whitespace-pre-wrap leading-relaxed border-t border-[var(--border)]">
+                        <div className="px-3 pb-2.5 pt-1 whitespace-pre-wrap break-words leading-relaxed border-t border-[var(--border)]">
                             {m.reasoning}
                         </div>
                     </details>
                 ) : null}
                 <div
-                    className={`px-4 py-3 rounded-2xl leading-relaxed text-[15px] border text-[var(--foreground)] ${
+                    className={`px-4 py-3 rounded-2xl leading-relaxed text-[15px] border text-[var(--foreground)] min-w-0 max-w-full ${
                         user
-                            ? "bg-[var(--primary)]/10 border-[var(--primary)]/40 rounded-tr-sm whitespace-pre-wrap"
+                            ? "bg-[var(--primary)]/10 border-[var(--primary)]/40 rounded-tr-sm whitespace-pre-wrap break-words"
                             : "bg-[var(--secondary)] border-[var(--border)] rounded-tl-sm"
                     }`}
                 >
@@ -79,7 +82,7 @@ function PlanProposalCard({ proposal }: { proposal: PlanProposal }) {
     };
 
     return (
-        <div className="rounded-2xl border border-[var(--primary)]/35 bg-[var(--card)] overflow-hidden">
+        <div className="rounded-2xl border border-[var(--primary)]/35 bg-[var(--card)] overflow-hidden min-w-0">
             <div className="flex items-center justify-between gap-3 px-3.5 py-3 border-b border-[var(--border)]">
                 <div className="min-w-0">
                     <div className="font-bold text-[var(--foreground)]">{proposal.day_type} plan proposal</div>
@@ -118,7 +121,7 @@ function PlanProposalCard({ proposal }: { proposal: PlanProposal }) {
 
 function SessionPrescriptionCard({ prescription }: { prescription: SessionPrescription }) {
     return (
-        <div className="rounded-2xl border border-[oklch(0.68_0.14_230)]/45 bg-[var(--card)] overflow-hidden">
+        <div className="rounded-2xl border border-[oklch(0.68_0.14_230)]/45 bg-[var(--card)] overflow-hidden min-w-0">
             <div className="flex items-center justify-between gap-3 px-3.5 py-3 border-b border-[var(--border)]">
                 <div className="min-w-0">
                     <div className="font-bold text-[var(--foreground)]">{prescription.title}</div>

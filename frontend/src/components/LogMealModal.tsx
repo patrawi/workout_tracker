@@ -113,7 +113,7 @@ function ProvenanceList({
                                     onClick={() => openCard(i, c)}
                                     aria-expanded={open}
                                     aria-label={`Edit ${c.name}`}
-                                    className={`shrink-0 rounded-full p-2 transition active:scale-90 ${
+                                    className={`shrink-0 inline-flex items-center justify-center rounded-full p-2 transition active:scale-90 ${
                                         open ? "text-emerald-300 bg-emerald-500/10" : "text-surface-300 hover:bg-[var(--color-surface-200)]/60"
                                     }`}
                                 >
