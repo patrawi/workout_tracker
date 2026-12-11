@@ -74,9 +74,9 @@ function Icon({ name, size = 18, style }: { name: string; size?: number; style?:
     );
 }
 
-function Card({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
+function Card({ children, style, className }: { children: React.ReactNode; style?: React.CSSProperties; className?: string }) {
     return (
-        <div className="glass-card" style={style}>
+        <div className={className ? `glass-card ${className}` : "glass-card"} style={style}>
             {children}
         </div>
     );
@@ -118,9 +118,9 @@ function DateStrip({ selected, onSelect, loggedDates }: { selected: string; onSe
     return (
         // Lift this card's stacking context above sibling glass-cards (each makes
         // its own context via backdrop-filter) so the date popover isn't painted over.
-        <Card style={{ padding: "16px 18px", position: "relative", zIndex: pickerOpen ? 40 : undefined }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <Card className="nut-datecard" style={{ padding: "16px 18px", position: "relative", zIndex: pickerOpen ? 40 : undefined }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, minWidth: 0 }}>
                     <span style={{ fontSize: 16, fontWeight: 600, color: "var(--text)" }}>{monthLbl}</span>
                     {selected !== today && (
                         <button onClick={() => { onSelect(today); setAnchor(today); }}
@@ -129,7 +129,7 @@ function DateStrip({ selected, onSelect, loggedDates }: { selected: string; onSe
                         </button>
                     )}
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
                     <button className="nut-tap" onClick={() => setAnchor((a) => shiftYMD(a, -7))} title="Previous week" aria-label="Previous week" style={navBtn}><Icon name="arrowL" size={16} /></button>
                     <div ref={popRef} style={{ position: "relative" }}>
                         <button className="nut-tap" onClick={() => setPickerOpen((o) => !o)} title="Pick a date" aria-label="Pick a date" aria-expanded={pickerOpen}
@@ -137,8 +137,13 @@ function DateStrip({ selected, onSelect, loggedDates }: { selected: string; onSe
                             <Icon name="calendar" size={16} />
                         </button>
                         {pickerOpen && (
-                            <div style={{
-                                ...calVars, position: "absolute", top: 42, right: 0, zIndex: 60,
+                            // right: -50 aligns the popover's right edge with the
+                            // calendar card's content edge (it sits above two 44px
+                            // nav buttons); right: 0 pushed 35px off the left of a
+                            // 360px viewport.
+                            <div className="nut-daypicker" style={{
+                                ...calVars, position: "absolute", top: 42, right: -50, zIndex: 60,
+                                maxWidth: "calc(100vw - 32px)", overflowX: "auto",
                                 background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16,
                                 padding: 10, boxShadow: "0 20px 50px oklch(0 0 0 / .5)", color: "var(--text)",
                             }}>
@@ -156,15 +161,18 @@ function DateStrip({ selected, onSelect, loggedDates }: { selected: string; onSe
                     <button className="nut-tap" onClick={() => setAnchor((a) => shiftYMD(a, 7))} title="Next week" aria-label="Next week" style={navBtn}><Icon name="arrowR" size={16} /></button>
                 </div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 8 }}>
+            {/* minmax(0,1fr) so the 7 day tracks can shrink below the 44px coarse
+                touch target; the button keeps its 44px height (min-block-size)
+                while min-inline-size is released via .nut-day. */}
+            <div className="nut-daygrid" style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 8 }}>
                 {week.map((d) => {
                     const on = d === selected;
                     const isToday = d === today;
                     const future = d > today;
                     return (
-                        <button key={d} onClick={() => onSelect(d)} style={{
-                            display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: "10px 0 9px",
-                            borderRadius: 14, cursor: "pointer", transition: "all .15s ease",
+                        <button key={d} className="nut-day" onClick={() => onSelect(d)} style={{
+                            display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, padding: "10px 0 9px",
+                            borderRadius: 14, cursor: "pointer", transition: "all .15s ease", minWidth: 0,
                             border: "1px solid " + (on ? "var(--accent-line)" : "transparent"),
                             background: on ? "var(--accent-soft)" : "transparent", opacity: future ? 0.45 : 1,
                         }}>
@@ -322,7 +330,7 @@ function WaterCard({ glasses, goal, onSave, isSaving }: { glasses: number; goal:
     const stepBtn: React.CSSProperties = { width: 34, height: 34, borderRadius: 10, border: "1px solid var(--border)", background: "oklch(1 0 0 / .03)", color: "var(--text)", fontSize: 18, fontWeight: 700, cursor: "pointer", display: "grid", placeItems: "center", lineHeight: 1 };
     return (
         <Card style={{ padding: 22, display: "flex", flexDirection: "column", gap: 16 }}>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                 <div>
                     <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text)" }}>Water intake</div>
                     <div style={{ fontSize: 12, color: "var(--faint)", marginTop: 2 }}>Goal {goal} glasses · {(goal * 250 / 1000).toFixed(1)} L</div>
@@ -335,7 +343,7 @@ function WaterCard({ glasses, goal, onSave, isSaving }: { glasses: number; goal:
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {Array.from({ length: goal }).map((_, i) => (
                     <button key={i} onClick={() => setDraft(i + 1 === draft ? i : i + 1)} title={`${i + 1} glasses`}
-                        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", opacity: i < draft ? 1 : 0.55 }}>
+                        style={{ display: "grid", placeItems: "center", background: "none", border: "none", padding: 0, cursor: "pointer", opacity: i < draft ? 1 : 0.55 }}>
                         <Glass filled={i < draft} />
                     </button>
                 ))}
@@ -343,10 +351,10 @@ function WaterCard({ glasses, goal, onSave, isSaving }: { glasses: number; goal:
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <button className="nut-tap" aria-label="Remove a glass" onClick={() => setDraft(Math.max(0, draft - 1))} style={stepBtn}>–</button>
                 <input type="range" min="0" max={goal} value={draft} onChange={(e) => setDraft(+e.target.value)}
-                    style={{ flex: 1, accentColor: "var(--teal)" }} />
+                    style={{ flex: 1, minWidth: 0, accentColor: "var(--teal)" }} />
                 <button className="nut-tap" aria-label="Add a glass" onClick={() => setDraft(Math.min(goal, draft + 1))} style={stepBtn}>+</button>
             </div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 36 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, minHeight: 36 }}>
                 <span style={{ fontSize: 12, color: dirty ? "var(--dim)" : "var(--faint)" }}>
                     {dirty ? (draft > glasses ? `+${draft - glasses}` : draft - glasses) + " unsaved" : "All changes saved"}
                 </span>
@@ -391,7 +399,7 @@ function AIInput({ dateLabel, value, setValue, onParse, onManual, onPhotoLog, is
     }, [value]);
 
     return (
-        <div style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
             <div style={{
                 position: "relative", borderRadius: 18, background: "var(--card)",
                 border: `1px solid ${focused ? "var(--accent)" : "var(--accent-line)"}`,
@@ -500,7 +508,7 @@ function AddFoodModal({ open, meal, initial, onClose, onSave, isSaving }: {
 function Toast({ msg }: { msg: string }) {
     if (!msg) return null;
     return (
-        <div className="nut-toast" style={{ ...PAGE_VARS, position: "fixed", left: "50%", transform: "translateX(-50%)", zIndex: 250, background: "var(--card-2)", border: "1px solid var(--accent-line)", color: "var(--text)", padding: "11px 18px", borderRadius: 12, fontSize: 14, fontWeight: 600, boxShadow: "0 12px 30px oklch(0 0 0 / .45)", display: "flex", alignItems: "center", gap: 9 }}>
+        <div className="nut-toast" style={{ ...PAGE_VARS, position: "fixed", left: "50%", transform: "translateX(-50%)", maxWidth: "calc(100vw - 32px)", zIndex: 250, background: "var(--card-2)", border: "1px solid var(--accent-line)", color: "var(--text)", padding: "11px 18px", borderRadius: 12, fontSize: 14, fontWeight: 600, boxShadow: "0 12px 30px oklch(0 0 0 / .45)", display: "flex", alignItems: "center", gap: 9 }}>
             <Icon name="check" size={16} style={{ color: "var(--accent)" }} /> {msg}
         </div>
     );
@@ -547,15 +555,24 @@ function MealSection({ meal, emoji, items, onAdd, onRemove, onEdit }: {
     const addMealBtn: React.CSSProperties = { width: 32, height: 32, borderRadius: 9, border: "1px solid var(--accent-line)", background: "var(--accent-soft)", color: "var(--accent)", fontSize: 19, fontWeight: 600, cursor: "pointer", display: "grid", placeItems: "center", lineHeight: 1 };
     return (
         <Card style={{ padding: "18px 20px" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: has ? 12 : 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: has ? 12 : 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0, flex: "1 1 auto" }}>
                     <span style={{ fontSize: 22 }}>{emoji}</span>
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text)" }}>{meal}</div>
-                        {has && <div style={{ fontSize: 12, color: "var(--faint)", marginTop: 1, whiteSpace: "nowrap" }}>P {roundToOneDecimal(s.p)} · C {roundToOneDecimal(s.c)} · F {roundToOneDecimal(s.f)} · A {roundToOneDecimal(s.alc)}</div>}
+                        {has && (
+                            // Was one nowrap string: at 360px it pushed the kcal +
+                            // add button past the card. Wrap between macro units.
+                            <div style={{ display: "flex", flexWrap: "wrap", columnGap: 8, fontSize: 12, color: "var(--faint)", marginTop: 1 }}>
+                                <span>P {roundToOneDecimal(s.p)}</span>
+                                <span>C {roundToOneDecimal(s.c)}</span>
+                                <span>F {roundToOneDecimal(s.f)}</span>
+                                <span>A {roundToOneDecimal(s.alc)}</span>
+                            </div>
+                        )}
                     </div>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, flex: "0 0 auto", marginLeft: "auto" }}>
                     {has && <span style={{ fontSize: 16, fontWeight: 700, color: "var(--text)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{roundToWhole(s.kcal)}<span style={{ fontSize: 12, color: "var(--faint)", fontWeight: 500 }}> kcal</span></span>}
                     <button className="nut-tap" onClick={() => onAdd(meal)} title={`Add to ${meal}`} aria-label={`Add to ${meal}`} style={addMealBtn}>+</button>
                 </div>
@@ -674,14 +691,37 @@ export default function NutritionPage() {
                 .rdp-logged.rdp-selected::after { background: var(--primary-foreground); }
 
                 /* Container-driven layout (modern-web-guidance responsive-design / form-factor-adaptation) */
-                .nut-shell { container: nut-page / inline-size; }
+                .nut-shell { container: nut-page / inline-size; min-width: 0; }
                 .nut-summary { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
-                @container nut-page (max-width: 720px) { .nut-summary { grid-template-columns: 1fr; } }
+                @container nut-page (max-width: 720px) { .nut-summary { grid-template-columns: minmax(0, 1fr); } }
+
+                /* Coarse-pointer phones: keep the 7 day cells inside the card.
+                   The global rule forces min-inline-size: 44px on every button;
+                   7x44 + gaps + card padding is wider than a 360px viewport, so
+                   the day buttons release the inline floor here (their 44px
+                   height is preserved, so the tap target stays 44 tall). */
+                .nut-day { min-inline-size: 0; }
+                @container nut-page (max-width: 400px) { .nut-daygrid { gap: 4px; } .nut-datecard { padding-inline: 12px !important; } }
+                @media (pointer: coarse) {
+                    .nut-day { min-block-size: 44px; }
+                    /* Calendar popover days: 7 x 44 would widen the popover past
+                       the viewport, so cap the inline size and keep the height. */
+                    .nut-daypicker .rdp-root { --rdp-day-width: 34px; --rdp-day-height: 38px; }
+                    .nut-daypicker .rdp-day_button { min-inline-size: 0; }
+                }
+                /* Narrow phones: shrink the calendar cells too, so the popover
+                   still fits between the card padding and the viewport edge. */
+                @container nut-page (max-width: 420px) {
+                    .nut-daypicker .rdp-root { --rdp-day-width: 32px; --rdp-day-height: 36px; }
+                }
+                @container nut-page (max-width: 340px) {
+                    .nut-daypicker .rdp-root { --rdp-day-width: 28px; --rdp-day-height: 34px; }
+                }
 
                 /* Food rows: container-aware macro columns */
                 .nut-meal-list { container: nut-meal / inline-size; }
-                .nut-row { display: grid; grid-template-columns: 1fr 48px 48px 48px 48px 74px var(--act, 64px); align-items: center; position: relative; }
-                @container nut-meal (max-width: 520px) { .nut-row { grid-template-columns: 1fr auto var(--act, 64px); column-gap: 12px; } .nut-pcf { display: none; } }
+                .nut-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px 48px 48px 74px var(--act, 64px); align-items: center; position: relative; }
+                @container nut-meal (max-width: 520px) { .nut-row { grid-template-columns: minmax(0, 1fr) auto var(--act, 64px); column-gap: 12px; } .nut-pcf { display: none; } }
                 @media (pointer: coarse) { .nut-row { --act: 96px; } }
 
                 /* Row actions: always visible on touch, hover-revealed on pointer-fine */
@@ -696,7 +736,13 @@ export default function NutritionPage() {
                 @media (pointer: coarse) { .nut-tap { min-width: 44px; min-height: 44px; } }
             `}</style>
 
-            <main className="nut-shell" style={{ width: "100%", maxWidth: 896, margin: "0 auto", paddingInline: "max(16px, env(safe-area-inset-left))", paddingTop: 8, paddingBottom: 48, display: "grid", gap: 20 }}>
+            <main className="nut-shell" style={{
+                width: "100%", maxWidth: 896, margin: "0 auto",
+                paddingLeft: "max(16px, env(safe-area-inset-left))",
+                paddingRight: "max(16px, env(safe-area-inset-right))",
+                paddingTop: 8, paddingBottom: 48,
+                display: "grid", gridTemplateColumns: "minmax(0, 1fr)", minWidth: 0, gap: 20,
+            }}>
                 {/* Header */}
                 <div style={{ paddingTop: 8 }}>
                     <Link to="/" style={{ fontSize: 13, color: "var(--dim)", textDecoration: "none" }}>← Back to Tracker</Link>
@@ -739,7 +785,7 @@ export default function NutritionPage() {
                                 </div>
                             </div>
                         </div>
-                        <div style={{ flex: 1, minWidth: 220 }}>
+                        <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                             <MacroBars
                                 totals={{ p: summary.totalProtein, c: summary.totalCarbs, f: summary.totalFat, a: summary.totalAlcohol }}
                                 goals={{ protein: targets.protein_target, carbs: targets.carbs_target, fat: targets.fat_target }}
@@ -775,7 +821,7 @@ export default function NutritionPage() {
                         <div className="skeleton" style={{ height: 96, borderRadius: 18 }} />
                     </div>
                 ) : (
-                    <div className="nut-meal-list" style={{ display: "grid", gap: 16 }}>
+                    <div className="nut-meal-list" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
                         {groupedItems.map((g) => (
                             <MealSection key={g.meal} meal={g.meal} emoji={g.emoji} items={g.items}
                                 onAdd={(m) => openModal(m, null)}

@@ -76,10 +76,12 @@ export default function GroupedWorkoutCard({ dateLabel, exerciseName, sets, onEd
 
     return (
         <article className="relative overflow-hidden bg-white/[0.02] border border-white/5 rounded-2xl backdrop-blur-md shadow-sm transition-all duration-300">
-            {/* Header: Date & Exercise */}
-            <div className="relative px-5 py-4 border-b border-white/5 bg-gradient-to-r from-white/[0.03] to-transparent flex items-start sm:items-center justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                    <h3 className="font-bold text-white text-lg tracking-tight">{exerciseName}</h3>
+            {/* Header: Date & Exercise. flex-wrap + basis-40 on the title so a
+                narrow phone wraps the Add button / tags to a second line instead
+                of squeezing the exercise name into a one-character column. */}
+            <div className="relative px-5 py-4 border-b border-white/5 bg-gradient-to-r from-white/[0.03] to-transparent flex flex-wrap items-start sm:items-center justify-between gap-x-4 gap-y-2">
+                <div className="flex-1 min-w-0 basis-40">
+                    <h3 className="font-bold text-white text-lg tracking-tight break-words">{exerciseName}</h3>
                     <p className="text-xs text-[var(--muted-foreground)] font-medium mt-0.5">
                         {formatDate(dateLabel)}
                     </p>
@@ -114,7 +116,7 @@ export default function GroupedWorkoutCard({ dateLabel, exerciseName, sets, onEd
                                 pain: lastSet.pain,
                             });
                         }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--chart-2)] hover:text-[var(--chart-1)] hover:bg-[var(--chart-2)]/20 rounded-lg transition-colors"
+                        className="flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--chart-2)] hover:text-[var(--chart-1)] hover:bg-[var(--chart-2)]/20 rounded-lg transition-colors"
                         title="Add Set"
                     >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -126,7 +128,7 @@ export default function GroupedWorkoutCard({ dateLabel, exerciseName, sets, onEd
                 )}
 
                 {/* Aggregate Tags (show unique tags for this session's exercise) */}
-                <div className="flex flex-wrap gap-1.5 justify-end items-center">
+                <div className="flex shrink-0 flex-wrap gap-1.5 justify-end items-center">
                     {uniqueTags.map((tag) => (
                         <span key={tag} className="tag-pill bg-[var(--chart-2)]/10 border border-[var(--chart-2)]/20 text-[var(--chart-2)] text-[10px] px-2 py-0.5 rounded-full font-medium tracking-wide">
                             {tag}
@@ -137,16 +139,19 @@ export default function GroupedWorkoutCard({ dateLabel, exerciseName, sets, onEd
 
             {/* Sets Compact Table */}
             <div className="p-3">
-                <div className="grid grid-cols-12 gap-2 px-3 py-2 text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold border-b border-white/5 mb-1">
-                    <div className="col-span-1 text-center">Set</div>
-                    <div className="col-span-3 text-right">Weight</div>
-                    <div className="col-span-2 text-center">Reps</div>
-                    <div className="col-span-1 text-center">
+                {/* Fixed-width numeric columns + flexible Notes column, shared by the
+                    header and every row so they stay aligned at any width.
+                    min-w-0 on the flex children keeps long notes from stretching
+                    the row past the card. */}
+                <div className="flex items-center gap-2 px-3 py-2 text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold border-b border-white/5 mb-1">
+                    <div className="w-7 shrink-0 text-center">Set</div>
+                    <div className="w-16 shrink-0 text-right">Weight</div>
+                    <div className="w-9 shrink-0 text-center">Reps</div>
+                    <div className="w-7 shrink-0 text-center">
                         RPE
                         <span className="block text-[9px] font-normal text-[var(--muted-foreground)]/50 -mt-0.5">1–10</span>
                     </div>
-                    <div className="col-span-3 pl-2">Notes</div>
-                    <div className="col-span-2"></div>
+                    <div className="flex-1 min-w-0 pl-2">Notes</div>
                 </div>
 
                 <div className="flex flex-col gap-1">
@@ -155,13 +160,16 @@ export default function GroupedWorkoutCard({ dateLabel, exerciseName, sets, onEd
                             {/* Hover overlay hint */}
                             <div className="absolute inset-y-0 left-0 w-1 bg-[var(--chart-2)] opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-l-xl" />
 
-                            <div className="grid grid-cols-12 gap-2 px-3 py-2.5 items-center relative z-10">
-                                <div className="col-span-1 text-center text-xs text-[var(--muted-foreground)] font-medium">
+                            {/* flex-wrap: on a 360–390px phone the two 44x44 action
+                                buttons no longer fit next to Notes, so they wrap to
+                                their own right-aligned line instead of overflowing. */}
+                            <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 relative z-10">
+                                <div className="w-7 shrink-0 text-center text-xs text-[var(--muted-foreground)] font-medium">
                                     {index + 1}
                                 </div>
-                                <div className="col-span-3 text-right whitespace-nowrap">
+                                <div className="w-16 shrink-0 text-right">
                                     {set.is_bodyweight && set.weight === 0 ? (
-                                        <span className="text-sm font-bold text-[var(--chart-2)]">Bodyweight</span>
+                                        <span className="text-[10px] leading-tight font-bold text-[var(--chart-2)]">Bodyweight</span>
                                     ) : (
                                         <div className="flex items-baseline justify-end gap-0.5">
                                             <span className="text-[15px] font-bold text-white tabular-nums tracking-tight">{set.weight}</span>
@@ -170,41 +178,45 @@ export default function GroupedWorkoutCard({ dateLabel, exerciseName, sets, onEd
                                         </div>
                                     )}
                                 </div>
-                                <div className="col-span-2 text-center font-bold text-white tabular-nums text-[15px] tracking-tight">
+                                <div className="w-9 shrink-0 text-center font-bold text-white tabular-nums text-[15px] tracking-tight">
                                     {set.reps}
                                 </div>
-                                <div className={`col-span-1 text-center text-sm font-semibold tabular-nums ${set.rpe > 0 ? getRpeColor(set.rpe) : "text-[var(--muted-foreground)]"}`}>
+                                <div className={`w-7 shrink-0 text-center text-sm font-semibold tabular-nums ${set.rpe > 0 ? getRpeColor(set.rpe) : "text-[var(--muted-foreground)]"}`}>
                                     {set.rpe > 0 ? set.rpe : "-"}
                                 </div>
 
-                                <div className="col-span-3 flex items-center pl-2 overflow-hidden">
+                                <div className="flex-1 min-w-0 basis-16 flex items-center pl-2 overflow-hidden">
                                     {set.pain && <span className="text-[11px] mr-1 shrink-0" title="Pain flagged on this set">⚠️</span>}
-                                    <div className="text-[13px] truncate text-[var(--muted-foreground)] group-hover:text-zinc-300 pr-2 transition-colors duration-300" title={set.notes_english || set.notes_thai || set.variant_details}>
+                                    <div className="min-w-0 text-[13px] truncate text-[var(--muted-foreground)] group-hover:text-zinc-300 pr-2 transition-colors duration-300" title={set.notes_english || set.notes_thai || set.variant_details}>
                                         {set.variant_details && <span className="text-white mr-1.5 font-medium">{set.variant_details}</span>}
                                         {set.notes_english || set.notes_thai}
                                     </div>
                                 </div>
 
-                                {/* Action Buttons */}
-                                <div className="col-span-2 flex justify-end gap-1 items-center pr-1">
+                                {/* Action Buttons — inline-flex/items-center/justify-center keeps
+                                    the 14px SVG centered once coarse-pointer sizing inflates the
+                                    button to 44x44. */}
+                                <div className="ml-auto flex shrink-0 items-center justify-end gap-1">
                                     {onEdit && (
                                         <button
+                                            type="button"
                                             onClick={() => onEdit(set)}
-                                            className="p-1.5 text-[var(--muted-foreground)] hover:text-white hover:bg-white/10 transition-colors rounded-lg bg-white/5 sm:bg-transparent backdrop-blur-sm"
+                                            className="inline-flex items-center justify-center p-1.5 text-[var(--muted-foreground)] hover:text-white hover:bg-white/10 transition-colors rounded-lg bg-white/5 sm:bg-transparent backdrop-blur-sm"
                                             aria-label={`Edit set ${index + 1}`}
                                             title="Edit Set"
                                         >
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                                         </button>
                                     )}
                                     {onDelete && (
                                         <button
+                                            type="button"
                                             onClick={() => handleDeleteClick(set.id)}
-                                            className="p-1.5 text-[var(--muted-foreground)] hover:text-red-400 hover:bg-red-500/10 transition-colors rounded-lg bg-white/5 sm:bg-transparent backdrop-blur-sm"
+                                            className="inline-flex items-center justify-center p-1.5 text-[var(--muted-foreground)] hover:text-red-400 hover:bg-red-500/10 transition-colors rounded-lg bg-white/5 sm:bg-transparent backdrop-blur-sm"
                                             aria-label={`Delete set ${index + 1}`}
                                             title="Delete Set"
                                         >
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                         </button>
                                     )}
                                 </div>

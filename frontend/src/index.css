@@ -189,7 +189,11 @@
   }
 
   .responsive-table-wrap table {
-    width: 100%;
+    /* max-content (floored at 100%) keeps cells on one line so a 5-column
+       exercise table stays readable and scrolls inside the wrapper, instead of
+       squeezing each word onto its own line inside a narrow mobile bubble. */
+    width: max-content;
+    min-width: 100%;
     border-collapse: separate;
     border-spacing: 0;
   }

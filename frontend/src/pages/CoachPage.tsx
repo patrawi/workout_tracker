@@ -144,9 +144,12 @@ export default function CoachPage() {
       ) : (
         <>
           <div className="pb-5">
-            <div className="max-w-4xl mx-auto px-4 sm:px-6">
+            {/* min-w-0 + explicit minmax(0,1fr) track: implicit grid columns are
+                minmax(auto,1fr), so a wide Markdown table inside a bubble would
+                otherwise blow the whole page past the viewport on mobile. */}
+            <div className="max-w-4xl mx-auto px-4 sm:px-6 min-w-0">
               {!started ? (
-                <div className="grid gap-5 pt-2">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-5 pt-2 min-w-0">
                   <div className="flex items-start justify-between gap-3">
                     <p className="text-[var(--muted-foreground)] text-sm sm:text-base">
                       Ask about your training, nutrition, or technique — in Thai
@@ -239,8 +242,8 @@ export default function CoachPage() {
                   </div>
                 </div>
               ) : (
-                <div className="grid gap-4 pt-2">
-                  <div className="flex justify-end items-center gap-2">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 pt-2 min-w-0">
+                  <div className="flex flex-wrap justify-end items-center gap-2">
                     <button
                       type="button"
                       onClick={openHistory}

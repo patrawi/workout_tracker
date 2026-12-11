@@ -11,16 +11,22 @@ const components: Components = {
     h1: ({ children }) => <h1 className="mt-3 mb-2 first:mt-0 text-lg font-bold text-[var(--foreground)]">{children}</h1>,
     h2: ({ children }) => <h2 className="mt-3 mb-2 first:mt-0 text-base font-bold text-[var(--foreground)]">{children}</h2>,
     h3: ({ children }) => <h3 className="mt-3 mb-1.5 first:mt-0 text-[15px] font-bold text-[var(--foreground)]">{children}</h3>,
-    ul: ({ children }) => <ul className="my-2 pl-5 list-disc grid gap-1">{children}</ul>,
-    ol: ({ children }) => <ol className="my-2 pl-5 list-decimal grid gap-1">{children}</ol>,
-    li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+    ul: ({ children }) => <ul className="my-2 pl-5 list-disc flex flex-col gap-1 min-w-0">{children}</ul>,
+    ol: ({ children }) => <ol className="my-2 pl-5 list-decimal flex flex-col gap-1 min-w-0">{children}</ol>,
+    li: ({ children }) => <li className="leading-relaxed min-w-0 break-words">{children}</li>,
     a: ({ href, children }) => (
-        <a href={href} target="_blank" rel="noopener noreferrer" className="text-[var(--primary)] underline">
+        <a href={href} target="_blank" rel="noopener noreferrer" className="text-[var(--primary)] underline break-words">
             {children}
         </a>
     ),
     code: ({ children }) => (
-        <code className="px-1 py-0.5 rounded bg-white/10 text-[13px] font-mono">{children}</code>
+        <code className="px-1 py-0.5 rounded bg-white/10 text-[13px] font-mono break-words">{children}</code>
+    ),
+    // Fenced blocks land in a <pre>; without this a long line stretches the bubble.
+    pre: ({ children }) => (
+        <pre className="my-2 p-3 rounded-xl bg-white/[0.06] border border-[var(--border)] overflow-x-auto max-w-full text-[13px]">
+            {children}
+        </pre>
     ),
     blockquote: ({ children }) => (
         <blockquote className="my-2 pl-3 border-l-2 border-[var(--border)] text-[var(--muted-foreground)]">{children}</blockquote>
@@ -31,7 +37,7 @@ const components: Components = {
             tabIndex={0}
             role="region"
             aria-label="Data table"
-            className="responsive-table-wrap my-2.5"
+            className="responsive-table-wrap my-2.5 min-w-0 max-w-full"
         >
             <table className="w-full text-[13px]">{children}</table>
         </div>
@@ -50,7 +56,7 @@ const components: Components = {
 
 function MarkdownMessageImpl({ text }: { text: string }) {
     return (
-        <div className="text-[15px] text-[var(--foreground)]">
+        <div className="text-[15px] text-[var(--foreground)] min-w-0 max-w-full break-words">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
                 {text}
             </ReactMarkdown>
