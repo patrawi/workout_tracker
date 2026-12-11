@@ -5,8 +5,10 @@ import "react-day-picker/style.css";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useNutrition } from "@/features/nutrition/hooks/useNutrition";
 import { useWater } from "@/features/nutrition/hooks/useWater";
+import BottomSheet from "@/components/BottomSheet";
 import NutritionReviewModal from "@/components/NutritionReviewModal";
 import LogMealModal from "@/components/LogMealModal";
+import { SHEET_CANCEL_BTN_CLASS } from "@/lib/sheet-styles";
 import { queryKeys } from "@/lib/query-keys";
 import { nutritionApi, foodCatalogApi } from "@/lib/api";
 import { isImeComposing } from "@/lib/ime";
@@ -461,46 +463,62 @@ function AddFoodModal({ open, meal, initial, onClose, onSave, isSaving }: {
         if (!f.name.trim()) return;
         onSave(f.meal, { name: f.name.trim(), p: num(f.p), c: num(f.c), f: num(f.f), a: num(f.a), kcal: f.kcal === "" ? autoKcal : num(f.kcal) });
     };
-    const fld: React.CSSProperties = { width: "100%", padding: "11px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)", fontSize: 16, fontFamily: "inherit" };
+    const fld: React.CSSProperties = { width: "100%", minWidth: 0, padding: "11px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)", fontSize: 16, fontFamily: "inherit" };
     const lbl: React.CSSProperties = { fontSize: 11, fontWeight: 600, color: "var(--faint)", textTransform: "uppercase", letterSpacing: ".04em", marginBottom: 5, display: "block" };
-    const navBtn: React.CSSProperties = { width: 30, height: 30, borderRadius: 8, display: "grid", placeItems: "center", border: "1px solid var(--border)", background: "transparent", color: "var(--dim)", cursor: "pointer" };
     return (
-        <div onClick={onClose} style={{ ...PAGE_VARS, position: "fixed", inset: 0, background: "oklch(0 0 0 / .6)", display: "grid", placeItems: "center", zIndex: 200, padding: 20, overflowY: "auto" }}>
-            <div onClick={(e) => e.stopPropagation()} style={{ width: 420, maxWidth: "100%", maxHeight: "calc(100dvh - 40px)", overflowY: "auto", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 18, padding: 24, boxShadow: "0 30px 70px oklch(0 0 0 / .5)" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
-                    <div style={{ fontSize: 18, fontWeight: 800, color: "var(--text)" }}>{initial ? "Edit food" : "Add food"}</div>
-                    <button className="nut-tap" onClick={onClose} aria-label="Close" style={navBtn}><Icon name="close" size={15} /></button>
-                </div>
-                <div style={{ display: "grid", gap: 14 }}>
-                    <div>
-                        <label style={lbl}>Food</label>
-                        <input autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Grilled chicken breast" style={fld} />
-                    </div>
-                    <div>
-                        <label style={lbl}>Meal</label>
-                        <select value={f.meal} onChange={(e) => setF({ ...f, meal: e.target.value as MealType })} style={fld}>
-                            {MEALS.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}
-                        </select>
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-                        <div><label style={lbl}>Protein</label><input inputMode="decimal" value={f.p} onChange={(e) => setF({ ...f, p: e.target.value })} placeholder="g" style={fld} /></div>
-                        <div><label style={lbl}>Carbs</label><input inputMode="decimal" value={f.c} onChange={(e) => setF({ ...f, c: e.target.value })} placeholder="g" style={fld} /></div>
-                        <div><label style={lbl}>Fat</label><input inputMode="decimal" value={f.f} onChange={(e) => setF({ ...f, f: e.target.value })} placeholder="g" style={fld} /></div>
-                        <div><label style={lbl}>Alcohol</label><input inputMode="decimal" value={f.a} onChange={(e) => setF({ ...f, a: e.target.value })} placeholder="g" style={fld} /></div>
-                    </div>
-                    <div>
-                        <label style={lbl}>Calories <span style={{ textTransform: "none", color: "var(--faint)" }}>(auto: {roundToWhole(autoKcal)} kcal)</span></label>
-                        <input inputMode="decimal" value={f.kcal} onChange={(e) => setF({ ...f, kcal: e.target.value })} placeholder={String(roundToWhole(autoKcal))} style={fld} />
-                    </div>
-                </div>
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
-                    <button onClick={onClose} style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid var(--border)", background: "transparent", color: "var(--dim)", fontWeight: 600, fontSize: 14, cursor: "pointer" }}>Cancel</button>
-                    <button onClick={save} disabled={!f.name.trim() || isSaving} style={{ padding: "10px 18px", borderRadius: 10, border: "none", background: "var(--accent)", color: "var(--primary-foreground)", fontWeight: 700, fontSize: 14, cursor: "pointer", opacity: !f.name.trim() || isSaving ? 0.5 : 1 }}>
+        <BottomSheet
+            open
+            onClose={onClose}
+            title={initial ? "Edit food" : "Add food"}
+            titleIcon="🍽️"
+            ariaLabel={initial ? "Edit food" : "Add food"}
+            maxWidthClass="max-w-[420px]"
+            footer={(dismiss) => (
+                // PAGE_VARS ride on the wrapper: the sheet renders inside a top-layer
+                // <dialog>, which keeps inheritance from this page's token scope.
+                <div style={PAGE_VARS} className="flex items-center justify-end gap-3">
+                    <button
+                        type="button"
+                        onClick={dismiss}
+                        className={`inline-flex ${SHEET_CANCEL_BTN_CLASS}`}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={save}
+                        disabled={!f.name.trim() || isSaving}
+                        className="btn-primary min-h-12 text-sm inline-flex items-center justify-center"
+                        style={{ background: "var(--accent)", color: "var(--primary-foreground)" }}
+                    >
                         {isSaving ? "Saving…" : initial ? "Save" : "Add food"}
                     </button>
                 </div>
+            )}
+        >
+            <div style={{ ...PAGE_VARS, display: "grid", gap: 14 }}>
+                <div>
+                    <label style={lbl} htmlFor="add-food-name">Food</label>
+                    <input id="add-food-name" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Grilled chicken breast" style={fld} />
+                </div>
+                <div>
+                    <label style={lbl} htmlFor="add-food-meal">Meal</label>
+                    <select id="add-food-meal" value={f.meal} onChange={(e) => setF({ ...f, meal: e.target.value as MealType })} style={fld}>
+                        {MEALS.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}
+                    </select>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+                    <div><label style={lbl}>Protein</label><input inputMode="decimal" value={f.p} onChange={(e) => setF({ ...f, p: e.target.value })} placeholder="g" style={fld} /></div>
+                    <div><label style={lbl}>Carbs</label><input inputMode="decimal" value={f.c} onChange={(e) => setF({ ...f, c: e.target.value })} placeholder="g" style={fld} /></div>
+                    <div><label style={lbl}>Fat</label><input inputMode="decimal" value={f.f} onChange={(e) => setF({ ...f, f: e.target.value })} placeholder="g" style={fld} /></div>
+                    <div><label style={lbl}>Alcohol</label><input inputMode="decimal" value={f.a} onChange={(e) => setF({ ...f, a: e.target.value })} placeholder="g" style={fld} /></div>
+                </div>
+                <div>
+                    <label style={lbl}>Calories <span style={{ textTransform: "none", color: "var(--faint)" }}>(auto: {roundToWhole(autoKcal)} kcal)</span></label>
+                    <input inputMode="decimal" value={f.kcal} onChange={(e) => setF({ ...f, kcal: e.target.value })} placeholder={String(roundToWhole(autoKcal))} style={fld} />
+                </div>
             </div>
-        </div>
+        </BottomSheet>
     );
 }
 

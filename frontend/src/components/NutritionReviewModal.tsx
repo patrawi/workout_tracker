@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from "react";
+import BottomSheet from "@/components/BottomSheet";
+import { SHEET_CANCEL_BTN_CLASS } from "@/lib/sheet-styles";
 import type { NutritionItem } from "../types";
-import DialogBase from "./DialogBase";
 
 interface NutritionReviewModalProps {
     items: NutritionItem[];
@@ -15,6 +16,11 @@ function computeCalories(p: number, c: number, f: number, a: number): number {
     return Math.round((p * 4 + c * 4 + f * 9 + a * 7) * 10) / 10;
 }
 
+/**
+ * Human-in-the-loop review of the AI's nutrition parse: a draggable bottom
+ * sheet on phones, centered glass modal on desktop. Macros stay editable and
+ * the sticky CTA confirms the whole batch.
+ */
 export default function NutritionReviewModal({
     items: initialItems,
     onConfirm,
@@ -104,88 +110,89 @@ export default function NutritionReviewModal({
     };
 
     return (
-        <DialogBase
-            open={true}
+        <BottomSheet
+            open
             onClose={onCancel}
+            title="Review Parsed Nutrition"
+            titleIcon="🍽️"
+            subtitle={`${items.length} ${items.length === 1 ? "item" : "items"} parsed — edit macros before saving`}
             ariaLabel="Review parsed nutrition"
-        >
-            {/* Modal */}
-            <div className="glass-card w-full flex flex-col animate-slide-up max-h-[85vh] overflow-hidden">
-                {/* Header */}
-                <div className="p-6 pb-4 border-b border-surface-300/30">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h2 className="text-xl font-bold text-white">
-                                Review Parsed Nutrition
-                            </h2>
-                            <p className="text-sm text-surface-400 mt-1">
-                                {items.length} {items.length === 1 ? "item" : "items"} parsed —
-                                edit macros before saving
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={onCancel}
-                            className="text-surface-400 hover:text-white transition-colors text-xl px-2 py-1 rounded-lg hover:bg-surface-200/50"
-                            aria-label="Close review modal"
-                        >
-                            ✕
-                        </button>
-                    </div>
-
-                    {/* Quick totals bar */}
-                    <div className="flex items-center gap-4 mt-3 text-xs">
-                        <span className="text-emerald-400 font-medium">
-                            P: {totalProtein.toFixed(1)}g
-                        </span>
-                        <span className="text-amber-400 font-medium">
-                            C: {totalCarbs.toFixed(1)}g
-                        </span>
-                        <span className="text-rose-400 font-medium">
-                            F: {totalFat.toFixed(1)}g
-                        </span>
-                        <span className="text-sky-400 font-medium">
-                            A: {totalAlcohol.toFixed(1)}g
-                        </span>
-                        <span className="text-surface-300">|</span>
-                        <span className="text-white font-semibold">
-                            {totalCalories.toFixed(0)} kcal
-                        </span>
-                    </div>
+            maxWidthClass="max-w-2xl"
+            footer={(dismiss) => (
+                <div className="flex items-center justify-end gap-3">
+                    <button
+                        type="button"
+                        onClick={dismiss}
+                        className={`inline-flex ${SHEET_CANCEL_BTN_CLASS}`}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleConfirm}
+                        disabled={items.length === 0 || isSubmitting}
+                        className="btn-primary min-h-12 text-sm inline-flex items-center justify-center gap-2"
+                    >
+                        {isSubmitting ? (
+                            <>
+                                <span
+                                    className="inline-block w-3.5 h-3.5 border-2 border-current/30 border-t-current rounded-full"
+                                    style={{ animation: "spin 0.6s linear infinite" }}
+                                    aria-hidden="true"
+                                />
+                                Saving…
+                            </>
+                        ) : (
+                            <>Confirm &amp; Save ({items.length})</>
+                        )}
+                    </button>
                 </div>
+            )}
+        >
+            {/* Quick totals bar */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-4 text-xs">
+                <span className="text-emerald-400 font-medium">P: {totalProtein.toFixed(1)}g</span>
+                <span className="text-amber-400 font-medium">C: {totalCarbs.toFixed(1)}g</span>
+                <span className="text-rose-400 font-medium">F: {totalFat.toFixed(1)}g</span>
+                <span className="text-sky-400 font-medium">A: {totalAlcohol.toFixed(1)}g</span>
+                <span className="text-[var(--color-surface-400)]" aria-hidden="true">|</span>
+                <span className="text-[var(--foreground)] font-semibold">
+                    {totalCalories.toFixed(0)} kcal
+                </span>
+            </div>
 
-                {/* Scrollable body */}
-                <div className="flex-1 overflow-y-auto p-6 space-y-5">
-                    {grouped.map(({ meal, items: mealItems }) => (
-                        <div key={meal}>
-                            {/* Meal header */}
-                            <div className="flex items-center gap-2 mb-3">
-                                <span className="text-xs font-bold text-[var(--muted-foreground)] bg-white/5 rounded-md w-5 h-5 flex items-center justify-center">
-                                    {mealIcon[meal]}
-                                </span>
-                                <h3 className="text-sm font-semibold text-white uppercase tracking-wider">
-                                    {meal}
-                                </h3>
-                                <div className="flex-1 h-px bg-surface-300/20" />
-                            </div>
+            <div className="space-y-5">
+                {grouped.map(({ meal, items: mealItems }) => (
+                    <div key={meal}>
+                        {/* Meal header */}
+                        <div className="flex items-center gap-2 mb-3">
+                            <span className="text-xs font-bold text-[var(--muted-foreground)] bg-white/5 rounded-md w-5 h-5 grid place-items-center">
+                                {mealIcon[meal]}
+                            </span>
+                            <h3 className="text-sm font-semibold text-[var(--foreground)] uppercase tracking-wider">
+                                {meal}
+                            </h3>
+                            <div className="flex-1 h-px bg-surface-300/20" />
+                        </div>
 
-                            <div className="space-y-2">
-                                {mealItems.map(({ item, originalIndex }) => (
-                                    <div
-                                        key={originalIndex}
-                                        className={`rounded-xl bg-surface-100/50 border p-4 hover:border-surface-300/40 transition-colors ${
-                                            item.uncertain
-                                                ? "border-amber-500/50"
-                                                : item.unit_mismatch || item.has_missing_macros
-                                                  ? "border-amber-500/30"
-                                                  : "border-surface-300/20"
-                                        }`}
-                                    >
-                                        {/* Food name + remove */}
-                                        <div className="flex items-center gap-3 mb-3">
+                        <div className="space-y-2">
+                            {mealItems.map(({ item, originalIndex }) => (
+                                <div
+                                    key={originalIndex}
+                                    className={`rounded-xl bg-surface-100/50 border p-4 transition-colors overflow-hidden ${
+                                        item.uncertain
+                                            ? "border-amber-500/50"
+                                            : item.unit_mismatch || item.has_missing_macros
+                                              ? "border-amber-500/30"
+                                              : "border-surface-300/20"
+                                    }`}
+                                >
+                                    {/* Food name, amount, meal, remove */}
+                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 mb-3">
+                                        <div className="flex items-center gap-2 min-w-0 sm:flex-1">
                                             {(item.uncertain || item.unit_mismatch || item.has_missing_macros) && (
                                                 <span
-                                                    className="text-amber-400 text-xs"
+                                                    className="text-amber-400 text-xs shrink-0"
                                                     title={
                                                         item.uncertain
                                                             ? "No confident catalog match — verify"
@@ -203,29 +210,28 @@ export default function NutritionReviewModal({
                                                 onChange={(e) =>
                                                     updateItem(originalIndex, "food_name", e.target.value)
                                                 }
-                                                className="glass-input flex-1 px-3 py-1.5 text-sm text-white font-medium"
+                                                className="glass-input flex-1 min-w-0 px-3 min-h-11 text-base sm:text-sm text-[var(--foreground)] font-medium"
                                                 aria-label={`Food name for item ${originalIndex + 1}`}
                                             />
-                                            <div className="flex items-center gap-1 whitespace-nowrap">
-                                                <input
-                                                    type="number"
-                                                    inputMode="decimal"
-                                                    min={0}
-                                                    step="any"
-                                                    value={item.amount}
-                                                    onChange={(e) =>
-                                                        updateItem(originalIndex, "amount", Number(e.target.value))
-                                                    }
-                                                    className="glass-input w-16 px-2 py-1.5 text-xs text-white tabular-nums text-right"
-                                                    aria-label={`Amount for item ${originalIndex + 1}`}
-                                                />
-                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <input
+                                                type="number"
+                                                inputMode="decimal"
+                                                min={0}
+                                                step="any"
+                                                value={item.amount}
+                                                onChange={(e) =>
+                                                    updateItem(originalIndex, "amount", Number(e.target.value))
+                                                }
+                                                className="glass-input w-20 shrink-0 px-2 min-h-11 text-base sm:text-sm text-[var(--foreground)] tabular-nums text-right"
+                                                aria-label={`Amount for item ${originalIndex + 1}`}
+                                            />
                                             <select
                                                 value={item.meal}
-                                                onChange={(e) =>
-                                                    updateItem(originalIndex, "meal", e.target.value)
-                                                }
-                                                className="glass-input px-2 py-1.5 text-xs text-surface-400 bg-transparent"
+                                                onChange={(e) => updateItem(originalIndex, "meal", e.target.value)}
+                                                aria-label={`Meal for item ${originalIndex + 1}`}
+                                                className="glass-input flex-1 min-w-0 px-2 min-h-11 text-base sm:text-sm text-[var(--foreground)] bg-transparent"
                                             >
                                                 {MEAL_ORDER.map((m) => (
                                                     <option key={m} value={m}>
@@ -236,148 +242,122 @@ export default function NutritionReviewModal({
                                             <button
                                                 type="button"
                                                 onClick={() => removeItem(originalIndex)}
-                                                className="text-xs text-red-400/60 hover:text-red-400 transition-colors px-2 py-1 rounded-lg hover:bg-red-500/10"
+                                                className="shrink-0 min-h-11 min-w-11 px-2.5 rounded-lg text-xs text-red-400/60 hover:text-red-400 transition-colors hover:bg-red-500/10"
                                                 aria-label={`Remove item ${originalIndex + 1}`}
                                             >
                                                 Remove
                                             </button>
                                         </div>
+                                    </div>
 
-                                        {/* Catalog match caption */}
-                                        {item.uncertain ? (
-                                            <p className="text-[11px] text-amber-400/90 mb-2">
-                                                No confident catalog match
-                                                {item.matched_food_name ? ` — nearest: ${item.matched_food_name}` : ""}. Verify macros.
-                                            </p>
-                                        ) : item.unit_mismatch && item.matched_food_name ? (
-                                            <p className="text-[11px] text-amber-400/90 mb-2">
-                                                ✓ From catalog: {item.matched_food_name} — logged {item.amount}{item.unit}
-                                                {item.catalog ? `, catalog per ${item.catalog.per_amount}${item.catalog.per_unit}` : ""}. Verify amount.
-                                            </p>
-                                        ) : item.matched_food_name ? (
-                                            <p className="text-[11px] text-emerald-400/80 mb-2">
-                                                ✓ From catalog: {item.matched_food_name}
-                                            </p>
-                                        ) : null}
+                                    {/* Catalog match caption */}
+                                    {item.uncertain ? (
+                                        <p className="text-[11px] text-amber-400/90 mb-2">
+                                            No confident catalog match
+                                            {item.matched_food_name ? ` — nearest: ${item.matched_food_name}` : ""}. Verify macros.
+                                        </p>
+                                    ) : item.unit_mismatch && item.matched_food_name ? (
+                                        <p className="text-[11px] text-amber-400/90 mb-2">
+                                            ✓ From catalog: {item.matched_food_name} — logged {item.amount}{item.unit}
+                                            {item.catalog ? `, catalog per ${item.catalog.per_amount}${item.catalog.per_unit}` : ""}. Verify amount.
+                                        </p>
+                                    ) : item.matched_food_name ? (
+                                        <p className="text-[11px] text-emerald-400/80 mb-2">
+                                            ✓ From catalog: {item.matched_food_name}
+                                        </p>
+                                    ) : null}
 
-                                        {/* Macros grid */}
-                                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                                            <div>
-                                                <label className="text-xs text-emerald-400/70 block mb-1">
-                                                    Protein (g)
-                                                </label>
-                                                <input
-                                                    type="number"
-                                                    value={item.protein}
-                                                    onChange={(e) =>
-                                                        updateItem(originalIndex, "protein", Number(e.target.value))
-                                                    }
-                                                    className="glass-input w-full px-3 py-1.5 text-sm text-white font-variant-numeric tabular-nums"
-                                                    step="0.1"
-                                                    min="0"
-                                                    inputMode="decimal"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="text-xs text-amber-400/70 block mb-1">
-                                                    Carbs (g)
-                                                </label>
-                                                <input
-                                                    type="number"
-                                                    value={item.carbs}
-                                                    onChange={(e) =>
-                                                        updateItem(originalIndex, "carbs", Number(e.target.value))
-                                                    }
-                                                    className="glass-input w-full px-3 py-1.5 text-sm text-white font-variant-numeric tabular-nums"
-                                                    step="0.1"
-                                                    min="0"
-                                                    inputMode="decimal"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="text-xs text-rose-400/70 block mb-1">
-                                                    Fat (g)
-                                                </label>
-                                                <input
-                                                    type="number"
-                                                    value={item.fat}
-                                                    onChange={(e) =>
-                                                        updateItem(originalIndex, "fat", Number(e.target.value))
-                                                    }
-                                                    className="glass-input w-full px-3 py-1.5 text-sm text-white font-variant-numeric tabular-nums"
-                                                    step="0.1"
-                                                    min="0"
-                                                    inputMode="decimal"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="text-xs text-sky-400/70 block mb-1">
-                                                    Alcohol (g)
-                                                </label>
-                                                <input
-                                                    type="number"
-                                                    value={item.alcohol}
-                                                    onChange={(e) =>
-                                                        updateItem(originalIndex, "alcohol", Number(e.target.value))
-                                                    }
-                                                    className="glass-input w-full px-3 py-1.5 text-sm text-white font-variant-numeric tabular-nums"
-                                                    step="0.1"
-                                                    min="0"
-                                                    inputMode="decimal"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="text-xs text-surface-400 block mb-1">
-                                                    Calories
-                                                </label>
-                                                <div className="glass-input w-full px-3 py-1.5 text-sm text-surface-300 font-variant-numeric tabular-nums opacity-60">
-                                                    {item.calories.toFixed(0)}
-                                                </div>
+                                    {/* Macros grid */}
+                                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                                        <div className="min-w-0">
+                                            <label className="text-xs text-emerald-400/70 block mb-1">
+                                                Protein (g)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                value={item.protein}
+                                                onChange={(e) =>
+                                                    updateItem(originalIndex, "protein", Number(e.target.value))
+                                                }
+                                                className="glass-input w-full px-3 min-h-11 text-base sm:text-sm text-[var(--foreground)] tabular-nums"
+                                                step="0.1"
+                                                min="0"
+                                                inputMode="decimal"
+                                                aria-label={`Protein for item ${originalIndex + 1}`}
+                                            />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <label className="text-xs text-amber-400/70 block mb-1">
+                                                Carbs (g)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                value={item.carbs}
+                                                onChange={(e) =>
+                                                    updateItem(originalIndex, "carbs", Number(e.target.value))
+                                                }
+                                                className="glass-input w-full px-3 min-h-11 text-base sm:text-sm text-[var(--foreground)] tabular-nums"
+                                                step="0.1"
+                                                min="0"
+                                                inputMode="decimal"
+                                                aria-label={`Carbs for item ${originalIndex + 1}`}
+                                            />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <label className="text-xs text-rose-400/70 block mb-1">
+                                                Fat (g)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                value={item.fat}
+                                                onChange={(e) =>
+                                                    updateItem(originalIndex, "fat", Number(e.target.value))
+                                                }
+                                                className="glass-input w-full px-3 min-h-11 text-base sm:text-sm text-[var(--foreground)] tabular-nums"
+                                                step="0.1"
+                                                min="0"
+                                                inputMode="decimal"
+                                                aria-label={`Fat for item ${originalIndex + 1}`}
+                                            />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <label className="text-xs text-sky-400/70 block mb-1">
+                                                Alcohol (g)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                value={item.alcohol}
+                                                onChange={(e) =>
+                                                    updateItem(originalIndex, "alcohol", Number(e.target.value))
+                                                }
+                                                className="glass-input w-full px-3 min-h-11 text-base sm:text-sm text-[var(--foreground)] tabular-nums"
+                                                step="0.1"
+                                                min="0"
+                                                inputMode="decimal"
+                                                aria-label={`Alcohol for item ${originalIndex + 1}`}
+                                            />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <label className="text-xs text-[var(--muted-foreground)] block mb-1">
+                                                Calories
+                                            </label>
+                                            <div className="glass-input w-full px-3 min-h-11 flex items-center text-base sm:text-sm text-[var(--muted-foreground)] tabular-nums opacity-60">
+                                                {item.calories.toFixed(0)}
                                             </div>
                                         </div>
                                     </div>
-                                ))}
-                            </div>
+                                </div>
+                            ))}
                         </div>
-                    ))}
+                    </div>
+                ))}
 
-                    {items.length === 0 && (
-                        <div className="text-center py-8 text-surface-400">
-                            All items removed. Click Cancel to go back.
-                        </div>
-                    )}
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center justify-end gap-3 p-6 pt-4 border-t border-surface-300/30">
-                    <button
-                        type="button"
-                        onClick={onCancel}
-                        className="px-5 py-2.5 rounded-xl text-sm font-medium text-surface-400 hover:text-white hover:bg-surface-200/50 transition-colors"
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        type="button"
-                        onClick={handleConfirm}
-                        disabled={items.length === 0 || isSubmitting}
-                        className="btn-primary text-sm flex items-center gap-2"
-                    >
-                        {isSubmitting ? (
-                            <>
-                                <span
-                                    className="inline-block w-3.5 h-3.5 border-2 border-current/30 border-t-current rounded-full"
-                                    style={{ animation: "spin 0.6s linear infinite" }}
-                                    aria-hidden="true"
-                                />
-                                Saving…
-                            </>
-                        ) : (
-                            <>Confirm & Save ({items.length})</>
-                        )}
-                    </button>
-                </div>
+                {items.length === 0 && (
+                    <div className="text-center py-8 text-[var(--muted-foreground)]">
+                        All items removed. Close this sheet to go back.
+                    </div>
+                )}
             </div>
-        </DialogBase>
+        </BottomSheet>
     );
 }

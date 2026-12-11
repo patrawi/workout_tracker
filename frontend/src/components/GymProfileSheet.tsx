@@ -1,4 +1,5 @@
 import { useState } from "react";
+import BottomSheet from "@/components/BottomSheet";
 import type { GymRow } from "@/lib/api/gyms";
 import { EQUIPMENT_GROUPS } from "@/features/workouts/equipment-catalog";
 
@@ -15,6 +16,8 @@ interface GymProfileSheetProps {
  * untick what that gym lacks — setup is one pass per gym. `null` ticks = no
  * profile (the gym is unrestricted); an empty tick list is a real profile
  * with nothing available.
+ *
+ * Bottom-to-top sheet on phones, centered glass modal on sm+.
  */
 export default function GymProfileSheet({ gym, onClose, onSave, saving }: GymProfileSheetProps) {
     // null = untouched profile; array = what will be saved.
@@ -46,37 +49,43 @@ export default function GymProfileSheet({ gym, onClose, onSave, saving }: GymPro
     }
 
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
-            style={{ background: "rgba(0,0,0,0.78)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }}
-            onClick={onClose}
-        >
-            <div
-                className="glass-card w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl p-6 space-y-5 animate-slide-up"
-                style={{ background: "oklch(0.18 0.012 260 / 0.92)" }}
-                onClick={(e) => e.stopPropagation()}
-            >
-                {/* Header */}
-                <div className="flex items-start justify-between gap-3">
-                    <div>
-                        <h3 className="text-lg font-bold text-[var(--foreground)]">
-                            🏋️ {gym.name}
-                        </h3>
-                        <p className="text-xs text-[var(--muted-foreground)] mt-1">
-                            {hasProfile
-                                ? `โปรไฟล์อุปกรณ์ · ${ticks.length} รายการ`
-                                : "ยังไม่มีโปรไฟล์ — โค้ชจะไม่จำกัดอุปกรณ์ที่ยิมนี้"}
-                        </p>
-                    </div>
+        <BottomSheet
+            open
+            onClose={onClose}
+            title={gym.name}
+            titleIcon="🏋️"
+            subtitle={
+                hasProfile
+                    ? `โปรไฟล์อุปกรณ์ · ${ticks.length} รายการ`
+                    : "ยังไม่มีโปรไฟล์ — โค้ชจะไม่จำกัดอุปกรณ์ที่ยิมนี้"
+            }
+            ariaLabel={`Gym profile for ${gym.name}`}
+            maxWidthClass="max-w-xl"
+            footer={() => (
+                <div className="flex items-center justify-between gap-3">
                     <button
-                        onClick={onClose}
-                        className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors text-xl leading-none p-1"
-                        aria-label="ปิด"
+                        type="button"
+                        onClick={() => setTicks(null)}
+                        disabled={!hasProfile || saving}
+                        className="inline-flex items-center justify-center min-h-11 px-2 rounded-xl text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors disabled:opacity-40"
                     >
-                        ×
+                        ล้างโปรไฟล์ (ไม่จำกัด)
                     </button>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => onSave(ticks)}
+                            disabled={saving}
+                            className="min-h-12 px-5 rounded-xl text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-50"
+                            style={{ background: "oklch(0.72 0.19 160)", color: "oklch(0.15 0.02 160)" }}
+                        >
+                            {saving ? "กำลังบันทึก…" : hasProfile ? `บันทึก (${ticks.length} อุปกรณ์)` : "บันทึก"}
+                        </button>
+                    </div>
                 </div>
-
+            )}
+        >
+            <div className="space-y-5">
                 {!hasProfile && (
                     <div
                         className="rounded-lg px-4 py-3 text-xs text-[var(--muted-foreground)]"
@@ -97,27 +106,29 @@ export default function GymProfileSheet({ gym, onClose, onSave, saving }: GymPro
                         const isCollapsed = collapsed[group.key] ?? false;
                         return (
                             <div key={group.key}>
-                                <div className="flex items-center justify-between mb-2">
-                                    <div className="flex items-center gap-1">
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                    <div className="flex items-center gap-1 min-w-0">
                                         <button
+                                            type="button"
                                             onClick={() => toggleGroup(values)}
-                                            className="text-sm font-bold text-[var(--foreground)] hover:opacity-80 transition-opacity"
+                                            className="min-h-11 text-sm font-bold text-[var(--foreground)] hover:opacity-80 transition-opacity truncate"
                                             title="แตะเพื่อติ๊ก/ล้างทั้งกลุ่ม"
                                         >
                                             {group.label}
                                         </button>
                                         <button
+                                            type="button"
                                             onClick={() =>
                                                 setCollapsed((prev) => ({ ...prev, [group.key]: !isCollapsed }))
                                             }
-                                            className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors text-xs px-1"
+                                            className="grid place-items-center w-11 h-11 sm:w-9 sm:h-9 shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors text-xs"
                                             aria-label={isCollapsed ? "ขยายกลุ่ม" : "พับกลุ่ม"}
                                         >
                                             {isCollapsed ? "▸" : "▾"}
                                         </button>
                                     </div>
                                     <span
-                                        className="text-xs px-2 py-0.5 rounded-full tabular-nums"
+                                        className="shrink-0 text-xs px-2 py-0.5 rounded-full tabular-nums"
                                         style={
                                             tickedCount > 0
                                                 ? { background: "oklch(0.65 0.22 160 / 0.12)", color: "oklch(0.72 0.19 160)" }
@@ -134,8 +145,9 @@ export default function GymProfileSheet({ gym, onClose, onSave, saving }: GymPro
                                             return (
                                                 <button
                                                     key={item.value}
+                                                    type="button"
                                                     onClick={() => toggleItem(item.value)}
-                                                    className="text-left text-xs px-3 py-2.5 rounded-lg transition-all"
+                                                    className="text-left text-xs px-3 min-h-11 rounded-lg transition-all break-words"
                                                     style={
                                                         ticked
                                                             ? {
@@ -161,26 +173,7 @@ export default function GymProfileSheet({ gym, onClose, onSave, saving }: GymPro
                         );
                     })}
                 </div>
-
-                {/* Footer actions */}
-                <div className="flex items-center justify-between gap-3 pt-2">
-                    <button
-                        onClick={() => setTicks(null)}
-                        disabled={!hasProfile || saving}
-                        className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors disabled:opacity-40"
-                    >
-                        ล้างโปรไฟล์ (ไม่จำกัด)
-                    </button>
-                    <button
-                        onClick={() => onSave(ticks)}
-                        disabled={saving}
-                        className="px-5 py-2.5 rounded-xl text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-50"
-                        style={{ background: "oklch(0.72 0.19 160)", color: "oklch(0.15 0.02 160)" }}
-                    >
-                        {saving ? "กำลังบันทึก…" : hasProfile ? `บันทึก (${ticks.length} อุปกรณ์)` : "บันทึก"}
-                    </button>
-                </div>
             </div>
-        </div>
+        </BottomSheet>
     );
 }
