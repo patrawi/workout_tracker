@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { Home, BarChart3, BookOpen, UtensilsCrossed, User as UserIcon, LogOut, Sparkles } from "lucide-react";
 import { preloadRoute, type PreloadablePath } from "@/lib/route-preload";
+import { useMobileKeyboardOpen } from "@/hooks/useMobileKeyboardOpen";
 
 interface HeaderProps {
     onLogout?: () => void;
@@ -31,6 +32,7 @@ function matchesPath(pathname: string, target: string) {
 export default function Header({ onLogout }: HeaderProps) {
     const location = useLocation();
     const isProfileActive = matchesPath(location.pathname, "/profile");
+    const isMobileKeyboardOpen = useMobileKeyboardOpen(location.pathname);
 
     return (
         <>
@@ -132,10 +134,11 @@ export default function Header({ onLogout }: HeaderProps) {
                 </div>
             </header>
 
-            {/* Mobile Fixed Bottom Tab Bar */}
+            {/* Mobile Fixed Bottom Tab Bar — hidden while typing so it never floats above the iOS keyboard */}
             <nav
                 aria-label="Primary mobile"
-                className="sm:hidden fixed bottom-0 left-0 right-0 z-50 mobile-bottom-nav pt-1.5 bg-[var(--card)]/95 backdrop-blur-xl border-t border-[var(--border)]"
+                hidden={isMobileKeyboardOpen}
+                className={`${isMobileKeyboardOpen ? "hidden" : "sm:hidden"} fixed bottom-0 left-0 right-0 z-50 mobile-bottom-nav pt-1.5 bg-[var(--card)]/95 backdrop-blur-xl border-t border-[var(--border)]`}
             >
                 <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
                     {MOBILE_TAB_LINKS.map((tab) => {
