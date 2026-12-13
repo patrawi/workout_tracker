@@ -36,7 +36,7 @@ export default function Header({ onLogout }: HeaderProps) {
 
     return (
         <>
-            <header className="sticky top-0 z-50 header-safe mb-5 sm:mb-8 backdrop-blur-xl bg-[var(--background)]/85 border-b border-[var(--border)]">
+            <header className="sticky top-0 z-50 header-safe mb-5 sm:mb-8 bg-[var(--background)] border-b border-[var(--border)]">
                 <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
                     <Link
                         to="/"
