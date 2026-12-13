@@ -93,4 +93,26 @@ describe("createProfileService", () => {
 
     expect(mockBW.log).not.toHaveBeenCalled();
   });
+
+  test("update logs bodyweight when weight is unchanged but bodyweightDate is explicit", async () => {
+    const mockRepo = createMockProfileRepo();
+    const mockBW = createMockBodyweightService();
+    const service = createProfileService(mockRepo as any, mockBW);
+
+    await service.update(
+      {
+        weight_kg: 70, // Same as mock's 70 — a real same-weight morning log
+        height_cm: 175,
+        tdee: 2200,
+        calories_intake: 2000,
+        protein_target: 150,
+        carbs_target: 250,
+        fat_target: 65,
+        water_target_glasses: 10,
+      },
+      "2026-12-13",
+    );
+
+    expect(mockBW.log).toHaveBeenCalledWith("2026-12-13", 70, 1);
+  });
 });

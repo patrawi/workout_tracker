@@ -2,8 +2,19 @@ import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { profileApi, bodyweightApi, type BodyweightRecord } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
-import type { ProfileData } from "@/types";
-import { formatDate } from "@/lib/date-utils";
+import type { ProfileData, ProfileRow } from "@/types";
+import { getLocalDateStr } from "@/lib/date-utils";
+import {
+  calculateBmi,
+  formatShortDate,
+  type BmiCategory,
+} from "@/features/profile/profile.utils";
+
+/** How long the quick-log bar keeps its "saved" tick after a successful log. */
+const WEIGHT_SAVED_FLASH_MS = 2000;
+
+/** Range that means "all logs" — the morning context is never range-filtered. */
+const ALL_TIME_RANGE = "0";
 
 const DEFAULT_PROFILE: ProfileData = {
   weight_kg: 0,
@@ -16,41 +27,41 @@ const DEFAULT_PROFILE: ProfileData = {
   water_target_glasses: 10,
 };
 
-function getLocalDateString(): string {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-  const local = new Date(now.getTime() - offset * 60000);
-  return local.toISOString().slice(0, 10);
+/** One bodyweight entry: the stored date plus its short chart label. */
+export interface BodyweightPoint {
+  /** `bodyweight_logs.date` — "YYYY-MM-DD", used for today/last-logged checks. */
+  rawDate: string;
+  /** Short chart label, e.g. "Dec 12". */
+  date: string;
+  weight: number;
 }
 
 interface UseProfileReturn {
   profile: ProfileData;
-  bodyweightDate: string;
-  setBodyweightDate: (date: string) => void;
-  bodyweights: { date: string; weight: number }[];
+  /** Chart series for `selectedRange`. */
+  bodyweights: BodyweightPoint[];
   selectedRange: string;
   setSelectedRange: (range: string) => void;
-  isLoading: boolean;
-  isSaving: boolean;
-  saved: boolean;
-  isDirty: boolean;
-  updateField: (field: keyof ProfileData, value: number) => void;
-  saveProfile: () => Promise<boolean>;
+  /** Profile row only — gates the page skeleton. */
+  isLoadingProfile: boolean;
+  /** Chart series only — gates the Bodyweight Trend body, never the page. */
+  isLoadingBodyweights: boolean;
+  /** All-time series behind the status strip — must not gate the page. */
+  isLoadingMorning: boolean;
+  /** Explicit daily weigh-in: writes `bodyweight_logs` for the given date. */
+  logWeight: (weightKg: number, date: string) => Promise<boolean>;
+  isSavingWeight: boolean;
+  /** Transient (~2s) confirmation for the quick-log bar. */
+  weightSaved: boolean;
+  /** Saves profile fields without touching bodyweight history. */
+  saveProfileFields: (patch: Partial<ProfileData>) => Promise<boolean>;
+  isSavingFields: boolean;
   bmi: number;
-  bmiLabel: string;
-}
-
-function profileEquals(a: ProfileData, b: ProfileData): boolean {
-  return (
-    a.weight_kg === b.weight_kg &&
-    a.height_cm === b.height_cm &&
-    a.tdee === b.tdee &&
-    a.calories_intake === b.calories_intake &&
-    a.protein_target === b.protein_target &&
-    a.carbs_target === b.carbs_target &&
-    a.fat_target === b.fat_target &&
-    a.water_target_glasses === b.water_target_glasses
-  );
+  bmiLabel: BmiCategory | null;
+  latestLog: BodyweightPoint | null;
+  loggedToday: boolean;
+  /** Latest minus previous weigh-in, 1 decimal; null with fewer than 2 logs. */
+  weightDelta: number | null;
 }
 
 function normalizeProfile(data: ProfileData | null | undefined): ProfileData {
@@ -67,15 +78,33 @@ function normalizeProfile(data: ProfileData | null | undefined): ProfileData {
   };
 }
 
+/** Bodyweight rows for one range, mapped for the chart (API order: date asc). */
+async function fetchBodyweight(days: string): Promise<BodyweightPoint[]> {
+  const res = await bodyweightApi.list(days);
+  if (!res.success || !res.data) return [];
+  return res.data.map(
+    (r: BodyweightRecord): BodyweightPoint => ({
+      rawDate: r.date,
+      date: formatShortDate(r.date),
+      weight: r.weight_kg,
+    }),
+  );
+}
+
 export function useProfile(): UseProfileReturn {
   const queryClient = useQueryClient();
-  const [draftProfile, setDraftProfile] = useState<Partial<ProfileData>>({});
-  const [bodyweightDate, setBodyweightDate] = useState(getLocalDateString);
   const [selectedRange, setSelectedRange] = useState("180");
-  const [saved, setSaved] = useState(false);
-  const [syncedBwDate, setSyncedBwDate] = useState(getLocalDateString);
+  const [weightSaved, setWeightSaved] = useState(false);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Fetch profile data
+  // The flash is the only timer here: never let it fire after unmount.
+  useEffect(
+    () => () => {
+      if (savedTimer.current) clearTimeout(savedTimer.current);
+    },
+    [],
+  );
+
   const { data: profileData, isLoading: isLoadingProfile } = useQuery({
     queryKey: queryKeys.profile.all,
     queryFn: async () => {
@@ -86,117 +115,141 @@ export function useProfile(): UseProfileReturn {
   });
 
   const serverProfile = useMemo(() => normalizeProfile(profileData), [profileData]);
-  const profile = useMemo(
-    () => ({ ...serverProfile, ...draftProfile }),
-    [serverProfile, draftProfile],
-  );
 
-  // Fetch bodyweight history
-  const { data: bodyweightsData, isLoading: isLoadingBw } = useQuery({
+  // Chart series — follows the range selector.
+  const { data: bodyweightsData, isLoading: isLoadingBodyweights } = useQuery({
     queryKey: queryKeys.bodyweight.list(selectedRange),
-    queryFn: async () => {
-      const res = await bodyweightApi.list(selectedRange);
-      if (res.success && res.data) {
-        return res.data.map((r: BodyweightRecord) => {
-          return {
-            date: formatDate(r.created_at),
-            weight: r.weight_kg,
-          };
-        });
-      }
-      return [];
-    },
+    queryFn: () => fetchBodyweight(selectedRange),
   });
-
   const bodyweights = bodyweightsData ?? [];
 
-  // Pass data directly to avoid stale closure captures
-  const saveMutation = useMutation({
+  // Morning context — deliberately range-independent: switching the chart to
+  // 7 days must never turn the status strip into "No weigh-ins yet" for a log
+  // that happened last month.
+  const { data: allBodyweightsData, isLoading: isLoadingMorning } = useQuery({
+    queryKey: queryKeys.bodyweight.list(ALL_TIME_RANGE),
+    queryFn: () => fetchBodyweight(ALL_TIME_RANGE),
+  });
+  const allBodyweights = allBodyweightsData ?? [];
+
+  const latestLog =
+    allBodyweights.length > 0 ? allBodyweights[allBodyweights.length - 1] : null;
+  const previousLog =
+    allBodyweights.length > 1 ? allBodyweights[allBodyweights.length - 2] : null;
+  const weightDelta =
+    latestLog && previousLog
+      ? Math.round((latestLog.weight - previousLog.weight) * 10) / 10
+      : null;
+  const today = getLocalDateStr();
+  const loggedToday = allBodyweights.some((point) => point.rawDate === today);
+
+  const cacheSavedProfile = useCallback(
+    (saved: ProfileRow | undefined) => {
+      if (!saved) return;
+      queryClient.setQueryData<ProfileRow | null>(queryKeys.profile.all, saved);
+    },
+    [queryClient],
+  );
+
+  /**
+   * Freshest profile to merge a partial update onto: the cache holds the last
+   * server row, so a debounced water save can never resurrect a stale height
+   * that another save already committed.
+   */
+  const latestProfile = useCallback((): ProfileData => {
+    const cached = queryClient.getQueryData<ProfileRow | null>(queryKeys.profile.all);
+    return cached ? normalizeProfile(cached) : serverProfile;
+  }, [queryClient, serverProfile]);
+
+  const { mutateAsync: runLogWeight, isPending: isSavingWeight } = useMutation({
     mutationFn: async (data: ProfileData & { bodyweight_date: string }) => {
       const res = await profileApi.update(data);
-      if (res.success) return true;
-      throw new Error("Failed to save profile");
+      if (!res.success) throw new Error(res.error ?? "Failed to log weight");
+      return res.data;
     },
-    onSuccess: (_saved, data) => {
-      const { bodyweight_date: bodyweightDateFromSave, ...savedProfile } = data;
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-      setDraftProfile({});
-      setSyncedBwDate(bodyweightDateFromSave);
-      queryClient.setQueryData<ProfileData | undefined>(
-        queryKeys.profile.all,
-        (current) => ({ ...current, ...savedProfile }),
-      );
-      queryClient.invalidateQueries({ queryKey: queryKeys.profile.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.bodyweight.all });
+    // Transient UI only: observer callbacks are skipped once the page is gone,
+    // so durable cache work lives in the action below instead.
+    onSuccess: () => {
+      setWeightSaved(true);
+      if (savedTimer.current) clearTimeout(savedTimer.current);
+      savedTimer.current = setTimeout(() => {
+        savedTimer.current = null;
+        setWeightSaved(false);
+      }, WEIGHT_SAVED_FLASH_MS);
     },
   });
 
-  const saveRef = useRef(saveMutation.mutateAsync);
-  useEffect(() => {
-    saveRef.current = saveMutation.mutateAsync;
-  }, [saveMutation.mutateAsync]);
+  const { mutateAsync: runSaveFields, isPending: isSavingFields } = useMutation({
+    mutationFn: async (data: ProfileData) => {
+      const res = await profileApi.update(data);
+      if (!res.success) throw new Error(res.error ?? "Failed to save profile");
+      return res.data;
+    },
+  });
 
-  const saveProfile = useCallback(async (): Promise<boolean> => {
-    try {
-      await saveRef.current({ ...profile, bodyweight_date: bodyweightDate });
-      return true;
-    } catch {
-      return false;
-    }
-  }, [profile, bodyweightDate]);
-
-  const updateField = useCallback((field: keyof ProfileData, value: number) => {
-    setDraftProfile((prev) => {
-      const next = { ...prev };
-      if (value === serverProfile[field]) delete next[field];
-      else next[field] = value;
-      return next;
-    });
-  }, [serverProfile]);
-
-  // Dirty detection: check if current state differs from last synced
-  const isDirty = useMemo(
-    () =>
-      !profileEquals(profile, serverProfile) || bodyweightDate !== syncedBwDate,
-    [profile, serverProfile, bodyweightDate, syncedBwDate],
+  const logWeight = useCallback(
+    async (weightKg: number, date: string): Promise<boolean> => {
+      if (!(weightKg > 0)) return false;
+      try {
+        // No `bodyweight_date` fallback here: the bar always states the day it
+        // is logging, even when the weight equals the stored profile weight.
+        const saved = await runLogWeight({
+          ...latestProfile(),
+          weight_kg: weightKg,
+          bodyweight_date: date,
+        });
+        // Written from the action, not `onSuccess`: a weigh-in flushed as the
+        // page unmounts must still land in the cache for the next visit.
+        cacheSavedProfile(saved);
+        // The weigh-in is a new point for the chart and for the morning strip,
+        // which are separate queries: invalidate the whole bodyweight domain.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.bodyweight.all });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [cacheSavedProfile, latestProfile, queryClient, runLogWeight],
   );
 
-  const bmi = useMemo(
-    () =>
-      profile.height_cm > 0 && profile.weight_kg > 0
-        ? Math.round(
-            (profile.weight_kg / (profile.height_cm / 100) ** 2) * 10,
-          ) / 10
-        : 0,
-    [profile.height_cm, profile.weight_kg],
+  const saveProfileFields = useCallback(
+    async (patch: Partial<ProfileData>): Promise<boolean> => {
+      try {
+        // Deliberately no `bodyweight_date`: editing height, targets or water
+        // must never write a weigh-in for today.
+        const saved = await runSaveFields({ ...latestProfile(), ...patch });
+        // Durable even when the debounced save is flushed from an unmount.
+        cacheSavedProfile(saved);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [cacheSavedProfile, latestProfile, runSaveFields],
   );
 
-  const bmiLabel =
-    bmi === 0
-      ? ""
-      : bmi < 18.5
-        ? "Underweight"
-        : bmi < 25
-          ? "Normal"
-          : bmi < 30
-            ? "Overweight"
-            : "Obese";
+  const { bmi, label: bmiLabel } = calculateBmi(
+    serverProfile.weight_kg,
+    serverProfile.height_cm,
+  );
 
   return {
-    profile,
-    bodyweightDate,
-    setBodyweightDate,
+    profile: serverProfile,
     bodyweights,
     selectedRange,
     setSelectedRange,
-    isLoading: isLoadingProfile || isLoadingBw,
-    isSaving: saveMutation.isPending,
-    saved,
-    isDirty,
-    updateField,
-    saveProfile,
+    isLoadingProfile,
+    isLoadingBodyweights,
+    isLoadingMorning,
+    logWeight,
+    isSavingWeight,
+    weightSaved,
+    saveProfileFields,
+    isSavingFields,
     bmi,
     bmiLabel,
+    latestLog,
+    loggedToday,
+    weightDelta,
   };
 }

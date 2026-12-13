@@ -69,6 +69,22 @@
     color-scheme: dark;
     -webkit-tap-highlight-color: transparent;
     scroll-padding-top: calc(5.5rem + env(safe-area-inset-top, 0px));
+    background: var(--background);
+    overscroll-behavior-y: none;
+  }
+
+  /* Opaque status-bar cap. With `viewport-fit=cover` the sticky header paints
+     from y = 0, under the iOS status bar, where iOS adds its own translucent
+     scroll-edge band on top — two bands over the logo. This covers that strip
+     with the page background so only the header shows through below it. */
+  :root::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: env(safe-area-inset-top, 0px);
+    background: var(--background);
+    z-index: 60;
+    pointer-events: none;
   }
 
   @media (max-width: 639px) {
@@ -167,6 +183,8 @@
     font-weight: 700;
     letter-spacing: -0.02em;
     color: var(--foreground);
+    /* Landed anchors stop below the sticky header, not behind it. */
+    scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
   }
 
   /* Apply only to list rows below the initial fold so above-the-fold render is not delayed. */
@@ -212,7 +230,10 @@
   }
 
   .header-safe {
-    padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+    /* Add the inset to the content padding instead of taking the larger of the
+       two: on iOS the inset wins and the header content must always clear the
+       status bar / Dynamic Island. */
+    padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
     padding-bottom: 0.75rem;
     padding-left: max(1rem, env(safe-area-inset-left, 0px));
     padding-right: max(1rem, env(safe-area-inset-right, 0px));
@@ -220,7 +241,7 @@
 
   @media (min-width: 640px) {
     .header-safe {
-      padding-top: max(1rem, env(safe-area-inset-top, 0px));
+      padding-top: calc(env(safe-area-inset-top, 0px) + 1rem);
       padding-bottom: 1rem;
       padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
       padding-right: max(1.5rem, env(safe-area-inset-right, 0px));

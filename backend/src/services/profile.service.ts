@@ -29,9 +29,12 @@ export function createProfileService(
       const currentProfile = await profileRepo.get(userId);
       await profileRepo.update(data, userId);
 
-      // Cross-domain: use BodyweightService, not repository directly
-      if (data.weight_kg !== currentProfile.weight_kg) {
-        const date = bodyweightDate?.trim() ? bodyweightDate : getLocalDateString();
+      // Cross-domain: use BodyweightService, not repository directly.
+      // An explicit bodyweight_date is a daily weigh-in: log it even when the
+      // weight matches the stored profile (same-weight mornings are real logs).
+      const hasExplicitDate = Boolean(bodyweightDate?.trim());
+      if (hasExplicitDate || data.weight_kg !== currentProfile.weight_kg) {
+        const date = hasExplicitDate ? bodyweightDate!.trim() : getLocalDateString();
         try {
           await bodyweightService.log(date, data.weight_kg, userId);
           logger.info("Auto-logged bodyweight on profile update", { date, weight: data.weight_kg, userId });
