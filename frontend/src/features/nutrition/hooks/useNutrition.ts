@@ -45,10 +45,15 @@ interface UseNutritionReturn {
     // Actions
     parseText: (rawText: string) => Promise<void>;
     confirmItems: (items: NutritionItem[]) => Promise<void>;
+    copyItems: (date: string, items: NutritionItem[]) => Promise<NutritionRow[]>;
+    removeItems: (ids: number[]) => Promise<{ failedIds: number[] }>;
     cancelReview: () => void;
     deleteItem: (id: number) => Promise<void>;
     updateItem: (id: number, updates: Partial<Pick<NutritionRow, "food_name" | "meal" | "protein" | "carbs" | "fat" | "alcohol" | "calories">>) => Promise<void>;
     deleteDay: () => Promise<void>;
+
+    // Copy state
+    isCopying: boolean;
 
     // Error
     error: string | null;
@@ -141,6 +146,35 @@ export function useNutrition(initialDate?: string): UseNutritionReturn {
         onError: (err: Error) => setError(err.message),
     });
 
+    const copyMutation = useMutation({
+        mutationFn: async ({ date, items }: { date: string; items: NutritionItem[] }) => {
+            const res = await nutritionApi.confirm(date, items);
+            if (res.success) return res.data ?? [];
+            throw new Error(res.error || "Failed to copy nutrition items");
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: queryKeys.nutrition.all });
+            queryClient.invalidateQueries({ queryKey: queryKeys.history.all });
+        },
+    });
+
+    const removeItemsMutation = useMutation({
+        mutationFn: async (ids: number[]) => {
+            const results = await Promise.allSettled(ids.map((id) => nutritionApi.deleteItem(id)));
+            const failedIds: number[] = [];
+            results.forEach((result, index) => {
+                if (result.status === "rejected" || !result.value.success) {
+                    failedIds.push(ids[index]);
+                }
+            });
+            return { failedIds };
+        },
+        onSettled: () => {
+            queryClient.invalidateQueries({ queryKey: queryKeys.nutrition.all });
+            queryClient.invalidateQueries({ queryKey: queryKeys.history.all });
+        },
+    });
+
     const deleteItemMutation = useMutation({
         mutationFn: async (id: number) => {
             const res = await nutritionApi.deleteItem(id);
@@ -181,6 +215,8 @@ export function useNutrition(initialDate?: string): UseNutritionReturn {
     // Use refs to hold stable references to mutation methods
     const parseRef = useRef(parseMutation.mutateAsync);
     const confirmRef = useRef(confirmMutation.mutateAsync);
+    const copyRef = useRef(copyMutation.mutateAsync);
+    const removeItemsRef = useRef(removeItemsMutation.mutateAsync);
     const deleteItemRef = useRef(deleteItemMutation.mutateAsync);
     const updateItemRef = useRef(updateItemMutation.mutateAsync);
     const deleteDayRef = useRef(deleteDayMutation.mutateAsync);
@@ -189,10 +225,12 @@ export function useNutrition(initialDate?: string): UseNutritionReturn {
     useEffect(() => {
         parseRef.current = parseMutation.mutateAsync;
         confirmRef.current = confirmMutation.mutateAsync;
+        copyRef.current = copyMutation.mutateAsync;
+        removeItemsRef.current = removeItemsMutation.mutateAsync;
         deleteItemRef.current = deleteItemMutation.mutateAsync;
         updateItemRef.current = updateItemMutation.mutateAsync;
         deleteDayRef.current = deleteDayMutation.mutateAsync;
-    }, [parseMutation.mutateAsync, confirmMutation.mutateAsync, deleteItemMutation.mutateAsync, updateItemMutation.mutateAsync, deleteDayMutation.mutateAsync]);
+    }, [parseMutation.mutateAsync, confirmMutation.mutateAsync, copyMutation.mutateAsync, removeItemsMutation.mutateAsync, deleteItemMutation.mutateAsync, updateItemMutation.mutateAsync, deleteDayMutation.mutateAsync]);
 
     const parseText = useCallback(async (rawText: string) => {
         setError(null);
@@ -202,6 +240,16 @@ export function useNutrition(initialDate?: string): UseNutritionReturn {
     const confirmItems = useCallback(async (editedItems: NutritionItem[]) => {
         setError(null);
         await confirmRef.current(editedItems).catch(() => {});
+    }, []);
+
+    const copyItems = useCallback(async (date: string, items: NutritionItem[]) => {
+        setError(null);
+        return copyRef.current({ date, items });
+    }, []);
+
+    const removeItems = useCallback(async (ids: number[]) => {
+        setError(null);
+        return removeItemsRef.current(ids);
     }, []);
 
     const cancelReview = useCallback(() => {
@@ -235,10 +283,13 @@ export function useNutrition(initialDate?: string): UseNutritionReturn {
         isConfirming: confirmMutation.isPending,
         parseText,
         confirmItems,
+        copyItems,
+        removeItems,
         cancelReview,
         deleteItem,
         updateItem,
         deleteDay,
+        isCopying: copyMutation.isPending,
         error,
     };
 }

@@ -13,6 +13,19 @@ import { queryKeys } from "@/lib/query-keys";
 import { nutritionApi, foodCatalogApi } from "@/lib/api";
 import { isImeComposing } from "@/lib/ime";
 import { roundToWhole, roundToOneDecimal } from "@/features/nutrition-estimation/format";
+import CopyFromRecentSheet from "@/features/nutrition/components/CopyFromRecentSheet";
+import FoodRowActionSheet from "@/features/nutrition/components/FoodRowActionSheet";
+import CopyToast, { type CopyToastState } from "@/features/nutrition/components/CopyToast";
+import {
+    MEALS,
+    formatTargetLabel,
+    fromYMD,
+    rowToNutritionItem,
+    shiftYMD,
+    toYMD,
+    todayYMD,
+    type MealCopyConfig,
+} from "@/features/nutrition/copy-helpers";
 import type { NutritionRow, NutritionItem, MealType } from "@/types";
 
 // ——— Local aliases mapped to the app's global theme tokens (keeps this page
@@ -33,28 +46,9 @@ const PAGE_VARS = {
     "--bg-2": "var(--background)",
 } as React.CSSProperties;
 
-const MEALS: { id: MealType; emoji: string }[] = [
-    { id: "Breakfast", emoji: "🍳" },
-    { id: "Lunch", emoji: "🥗" },
-    { id: "Dinner", emoji: "🍽️" },
-    { id: "Snack", emoji: "🥨" },
-];
-
 // Shared rounding helpers (roundToWhole/roundToOneDecimal) come from
 // features/nutrition-estimation/format — previously duplicated here as r0/r1.
 const calcKcal = (p: number, c: number, f: number, a: number) => Math.round((p * 4 + c * 4 + f * 9 + a * 7) * 10) / 10;
-
-// ——— Date helpers (YYYY-MM-DD strings) ———
-const fromYMD = (s: string) => new Date(s + "T00:00:00");
-const toYMD = (d: Date) => {
-    const off = d.getTimezoneOffset();
-    return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
-};
-const shiftYMD = (s: string, days: number) => {
-    const d = fromYMD(s);
-    d.setDate(d.getDate() + days);
-    return toYMD(d);
-};
 
 // ——— Inline icons (subset of design's StrokeIcon) ———
 function Icon({ name, size = 18, style }: { name: string; size?: number; style?: React.CSSProperties }) {
@@ -68,9 +62,12 @@ function Icon({ name, size = 18, style }: { name: string; size?: number; style?:
         calendar: <><rect x="3.5" y="5" width="17" height="16" rx="2.5" /><path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" /></>,
         camera: <><path d="M8.5 7l1.3-2.2h4.4L15.5 7" /><rect x="3.5" y="7" width="17" height="12.5" rx="2.5" /><circle cx="12" cy="13" r="3.4" /></>,
         edit: <><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z" /><path d="M13.5 6.5l3 3" /></>,
+        plus: <path d="M12 5v14M5 12h14" />,
+        copy: <><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>,
+        more: <><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" /></>,
     };
     return (
-        <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={style}>
+        <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={style} aria-hidden="true">
             {paths[name]}
         </svg>
     );
@@ -378,8 +375,8 @@ function WaterCard({ glasses, goal, onSave, isSaving }: { glasses: number; goal:
 }
 
 // ——— AI paste input ———
-function AIInput({ dateLabel, value, setValue, onParse, onManual, onPhotoLog, isParsing }: {
-    dateLabel: string; value: string; setValue: (s: string) => void; onParse: () => void; onManual: () => void; onPhotoLog: () => void; isParsing: boolean;
+function AIInput({ dateLabel, value, setValue, onParse, onManual, onPhotoLog, onCopyRecent, isParsing }: {
+    dateLabel: string; value: string; setValue: (s: string) => void; onParse: () => void; onManual: () => void; onPhotoLog: () => void; onCopyRecent: () => void; isParsing: boolean;
 }) {
     const taRef = useRef<HTMLTextAreaElement>(null);
     const [focused, setFocused] = useState(false);
@@ -432,14 +429,26 @@ function AIInput({ dateLabel, value, setValue, onParse, onManual, onPhotoLog, is
                     </button>
                 </div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+            <div style={{ display: "grid", gap: 10 }}>
                 <span style={{ fontSize: 12, color: "var(--faint)" }}>Paste in Thai or English · <span style={{ color: "var(--dim)" }}>Enter</span> to parse, <span style={{ color: "var(--dim)" }}>Shift+Enter</span> for newline.</span>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <button className="nut-tap" onClick={onPhotoLog} style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px", borderRadius: 999, border: "1px solid var(--accent-line)", background: "var(--accent-soft)", color: "var(--accent)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
-                        <Icon name="camera" size={15} /> Log meal with photo
+                <div role="group" aria-label="Food log actions" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+                    <button type="button" className="nut-tap nut-strip-btn" onClick={onPhotoLog} title="Log meal with photo"
+                        style={{ border: "1px solid var(--accent-line)", background: "var(--accent-soft)", color: "var(--accent)" }}>
+                        <Icon name="camera" size={15} />
+                        <span>Photo</span>
+                        <span className="visually-hidden"> — log meal with photo</span>
                     </button>
-                    <button className="nut-tap" onClick={onManual} style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px", borderRadius: 999, border: "1px dashed var(--border)", background: "transparent", color: "var(--dim)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
-                        <span style={{ fontSize: 16, lineHeight: 1 }}>+</span> Add a food manually
+                    <button type="button" className="nut-tap nut-strip-btn" onClick={onCopyRecent} title="Copy food from recent days"
+                        style={{ border: "1px solid var(--border)", background: "var(--card-2)", color: "var(--text)" }}>
+                        <Icon name="copy" size={15} />
+                        <span>Copy recent</span>
+                        <span className="visually-hidden"> — copy food from recent days</span>
+                    </button>
+                    <button type="button" className="nut-tap nut-strip-btn" onClick={onManual} title="Add a food manually"
+                        style={{ border: "1px dashed var(--border)", background: "transparent", color: "var(--dim)" }}>
+                        <Icon name="plus" size={15} />
+                        <span>Manual</span>
+                        <span className="visually-hidden"> — add a food manually</span>
                     </button>
                 </div>
             </div>
@@ -522,16 +531,6 @@ function AddFoodModal({ open, meal, initial, onClose, onSave, isSaving }: {
     );
 }
 
-// ——— Toast ———
-function Toast({ msg }: { msg: string }) {
-    if (!msg) return null;
-    return (
-        <div className="nut-toast" style={{ ...PAGE_VARS, position: "fixed", left: "50%", transform: "translateX(-50%)", maxWidth: "calc(100vw - 32px)", zIndex: 250, background: "var(--card-2)", border: "1px solid var(--accent-line)", color: "var(--text)", padding: "11px 18px", borderRadius: 12, fontSize: 14, fontWeight: 600, boxShadow: "0 12px 30px oklch(0 0 0 / .45)", display: "flex", alignItems: "center", gap: 9 }}>
-            <Icon name="check" size={16} style={{ color: "var(--accent)" }} /> {msg}
-        </div>
-    );
-}
-
 // ——— Meal section ———
 function ColHead() {
     return (
@@ -546,8 +545,18 @@ function ColHead() {
     );
 }
 
-function FoodRow({ it, onRemove, onEdit }: { it: NutritionRow; onRemove: () => void; onEdit: () => void }) {
+function FoodRow({ it, duplicate, copyDisabled, onCopy, onRemove, onEdit, onOpenActions }: {
+    it: NutritionRow;
+    duplicate: boolean;
+    copyDisabled: boolean;
+    onCopy: () => void;
+    onRemove: () => void;
+    onEdit: () => void;
+    onOpenActions: () => void;
+}) {
     const actBtn: React.CSSProperties = { width: 28, height: 28, borderRadius: 7, border: "1px solid var(--border)", background: "var(--card-2)", color: "var(--dim)", cursor: "pointer", display: "grid", placeItems: "center" };
+    const copyLabel = duplicate ? `Duplicate ${it.food_name}` : `Copy ${it.food_name} to today`;
+    const copyTitle = duplicate ? "Duplicate on today" : "Copy to today";
     return (
         <div className="nut-row" style={{ padding: "11px 4px", borderTop: "1px solid var(--border)" }}>
             <div style={{ minWidth: 0, fontSize: 14, color: "var(--text)", fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.food_name}</div>
@@ -557,20 +566,31 @@ function FoodRow({ it, onRemove, onEdit }: { it: NutritionRow; onRemove: () => v
             <span className="nut-pcf" style={{ textAlign: "right", fontSize: 13, color: "var(--dim)", fontVariantNumeric: "tabular-nums" }}>{roundToOneDecimal(it.alcohol)}</span>
             <span style={{ textAlign: "right", fontSize: 14, color: "var(--text)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{roundToWhole(it.calories)}</span>
             <div className="nut-actions">
-                <button className="nut-tap" onClick={onEdit} title="Edit" aria-label={`Edit ${it.food_name}`} style={actBtn}><Icon name="edit" size={13} /></button>
-                <button className="nut-tap" onClick={onRemove} title="Remove" aria-label={`Remove ${it.food_name}`} style={actBtn}><Icon name="close" size={13} /></button>
+                <button type="button" className="nut-tap" onClick={onCopy} disabled={copyDisabled} title={copyTitle} aria-label={copyLabel} style={{ ...actBtn, cursor: copyDisabled ? "not-allowed" : "pointer", opacity: copyDisabled ? 0.5 : 1 }}><Icon name="copy" size={13} /></button>
+                <button type="button" className="nut-tap" onClick={onEdit} title="Edit" aria-label={`Edit ${it.food_name}`} style={actBtn}><Icon name="edit" size={13} /></button>
+                <button type="button" className="nut-tap" onClick={onRemove} title="Remove" aria-label={`Remove ${it.food_name}`} style={actBtn}><Icon name="close" size={13} /></button>
             </div>
+            <button type="button" className="nut-more-btn nut-tap" onClick={onOpenActions} title="More actions" aria-label={`More actions for ${it.food_name}`}>
+                <Icon name="more" size={18} />
+            </button>
         </div>
     );
 }
 
-function MealSection({ meal, emoji, items, onAdd, onRemove, onEdit }: {
+function MealSection({ meal, emoji, items, copyDisabled, isTodayView, onAdd, onCopyMeal, onCopy, onOpenActions, onRemove, onEdit }: {
     meal: MealType; emoji: string; items: NutritionRow[];
-    onAdd: (m: MealType) => void; onRemove: (id: number) => void; onEdit: (it: NutritionRow) => void;
+    copyDisabled: boolean; isTodayView: boolean;
+    onAdd: (m: MealType) => void;
+    onCopyMeal: (m: MealType) => void;
+    onCopy: (it: NutritionRow) => void;
+    onOpenActions: (it: NutritionRow) => void;
+    onRemove: (id: number) => void;
+    onEdit: (it: NutritionRow) => void;
 }) {
     const s = useMemo(() => items.reduce((a, i) => ({ p: a.p + i.protein, c: a.c + i.carbs, f: a.f + i.fat, alc: a.alc + i.alcohol, kcal: a.kcal + i.calories }), { p: 0, c: 0, f: 0, alc: 0, kcal: 0 }), [items]);
     const has = items.length > 0;
     const addMealBtn: React.CSSProperties = { width: 32, height: 32, borderRadius: 9, border: "1px solid var(--accent-line)", background: "var(--accent-soft)", color: "var(--accent)", fontSize: 19, fontWeight: 600, cursor: "pointer", display: "grid", placeItems: "center", lineHeight: 1 };
+    const copyMealLabel = isTodayView ? `Copy meal — Duplicate ${meal}` : `Copy meal — Copy ${meal} to today`;
     return (
         <Card style={{ padding: "18px 20px" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: has ? 12 : 0 }}>
@@ -590,15 +610,27 @@ function MealSection({ meal, emoji, items, onAdd, onRemove, onEdit }: {
                         )}
                     </div>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 12, flex: "0 0 auto", marginLeft: "auto" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 0 auto", marginLeft: "auto" }}>
                     {has && <span style={{ fontSize: 16, fontWeight: 700, color: "var(--text)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{roundToWhole(s.kcal)}<span style={{ fontSize: 12, color: "var(--faint)", fontWeight: 500 }}> kcal</span></span>}
+                    {has && (
+                        <button type="button" className="nut-tap nut-meal-copy" onClick={() => onCopyMeal(meal)} aria-label={copyMealLabel} title={isTodayView ? `Duplicate ${meal} on today` : `Copy ${meal} to today`}>
+                            <Icon name="copy" size={14} />
+                            <span className="nut-meal-copy-label">Copy meal</span>
+                        </button>
+                    )}
                     <button className="nut-tap" onClick={() => onAdd(meal)} title={`Add to ${meal}`} aria-label={`Add to ${meal}`} style={addMealBtn}>+</button>
                 </div>
             </div>
             {has ? (
                 <div>
                     <ColHead />
-                    {items.map((it) => <FoodRow key={it.id} it={it} onRemove={() => onRemove(it.id)} onEdit={() => onEdit(it)} />)}
+                    {items.map((it) => (
+                        <FoodRow key={it.id} it={it} duplicate={isTodayView} copyDisabled={copyDisabled}
+                            onCopy={() => onCopy(it)}
+                            onEdit={() => onEdit(it)}
+                            onRemove={() => onRemove(it.id)}
+                            onOpenActions={() => onOpenActions(it)} />
+                    ))}
                 </div>
             ) : (
                 <button onClick={() => onAdd(meal)} style={{ width: "100%", marginTop: 12, padding: "14px", borderRadius: 12, border: "1px dashed var(--border)", background: "transparent", color: "var(--faint)", fontSize: 13, cursor: "pointer" }}>
@@ -616,8 +648,8 @@ export default function NutritionPage() {
 
     const {
         selectedDate, setSelectedDate, items, parsedItems, loggedDates, targets, calorieGoal, waterTarget,
-        summary, isLoading, isParsing, isConfirming, parseText, confirmItems, cancelReview,
-        deleteItem, updateItem, deleteDay, error,
+        summary, isLoading, isParsing, isConfirming, parseText, confirmItems, copyItems, removeItems,
+        cancelReview, deleteItem, updateItem, deleteDay, isCopying, error,
     } = useNutrition(initialDate);
 
     const { glasses, saveWater, isSaving: isSavingWater } = useWater(selectedDate);
@@ -628,11 +660,25 @@ export default function NutritionPage() {
     const closeLogModal = useCallback(() => setLogModal((m) => ({ ...m, open: false })), []);
 
     const [text, setText] = useState("");
-    const [toast, setToast] = useState("");
-    const flash = useCallback((m: string) => {
-        setToast(m);
-        clearTimeout((window as { __nt?: ReturnType<typeof setTimeout> }).__nt);
-        (window as { __nt?: ReturnType<typeof setTimeout> }).__nt = setTimeout(() => setToast(""), 1900);
+    const [toast, setToast] = useState<CopyToastState | null>(null);
+    const toastSeq = useRef(0);
+    const toastIdRef = useRef<number | null>(null);
+    const setActiveToast = useCallback((next: Omit<CopyToastState, "id">) => {
+        toastSeq.current += 1;
+        const id = toastSeq.current;
+        toastIdRef.current = id;
+        setToast({ id, ...next });
+    }, []);
+    const flash = useCallback((
+        message: string,
+        tone?: "success" | "error",
+        extra?: Partial<Pick<CopyToastState, "undoIds" | "targetDate" | "showView">>,
+    ) => {
+        setActiveToast({ message, ...(tone ? { tone } : {}), ...extra });
+    }, [setActiveToast]);
+    const dismissToast = useCallback(() => {
+        toastIdRef.current = null;
+        setToast(null);
     }, []);
 
     // Catalog sync
@@ -693,12 +739,98 @@ export default function NutritionPage() {
         closeModal();
     }, [modal.editing, updateItem, confirmItems, flash, closeModal]);
 
+    // Copy from recent / copy meal sheet
+    const [copySheet, setCopySheet] = useState<{ mealCopy: MealCopyConfig | null; seedRows: NutritionRow[] } | null>(null);
+    const openCopyRecent = useCallback(() => setCopySheet({ mealCopy: null, seedRows: [] }), []);
+    const openMealCopy = useCallback((meal: MealType) => {
+        setCopySheet({
+            mealCopy: { meal, sourceDate: selectedDate },
+            seedRows: items.filter((item) => item.meal === meal),
+        });
+    }, [selectedDate, items]);
+    const closeCopySheet = useCallback(() => setCopySheet(null), []);
+
+    const handleCopyToDate = useCallback(async (targetDate: string, itemsToCopy: NutritionItem[]): Promise<void> => {
+        const rows = await copyItems(targetDate, itemsToCopy);
+        const count = itemsToCopy.length;
+        setActiveToast({
+            message: `Copied ${count} ${count === 1 ? "item" : "items"} to ${formatTargetLabel(targetDate)}`,
+            undoIds: rows.map((r) => r.id).filter((id): id is number => typeof id === "number"),
+            targetDate,
+            showView: targetDate !== selectedDate,
+        });
+    }, [copyItems, selectedDate, setActiveToast]);
+
+    // Single-row push copy: 1-tap clone to Today, guarded against double taps.
+    const copyLockRef = useRef(false);
+    const [copyingRowId, setCopyingRowId] = useState<number | null>(null);
+    const handleCopyRow = useCallback(async (it: NutritionRow) => {
+        if (copyLockRef.current) return;
+        copyLockRef.current = true;
+        setCopyingRowId(it.id);
+        try {
+            await handleCopyToDate(todayYMD(), [rowToNutritionItem(it)]);
+        } catch (err) {
+            flash(err instanceof Error ? err.message : "Copy failed", "error");
+        } finally {
+            copyLockRef.current = false;
+            setCopyingRowId(null);
+        }
+    }, [handleCopyToDate, flash]);
+
+    const [actionItem, setActionItem] = useState<NutritionRow | null>(null);
+
+    // Undo deletes the exact inserted row ids returned by /nutrition/confirm.
+    const [undoing, setUndoing] = useState(false);
+    const undoLockRef = useRef(false);
+    const handleUndo = useCallback(async () => {
+        if (undoLockRef.current) return;
+        const currentToast = toast;
+        const ids = currentToast?.undoIds;
+        if (!currentToast || !ids?.length) return;
+        undoLockRef.current = true;
+        setUndoing(true);
+        try {
+            const { failedIds } = await removeItems(ids);
+            if (toastIdRef.current !== currentToast.id) return;
+            if (failedIds.length === 0) {
+                flash("Undone");
+            } else {
+                const failedCount = failedIds.length;
+                flash(
+                    failedCount === ids.length
+                        ? "Undo failed — try again"
+                        : `${failedCount} ${failedCount === 1 ? "item" : "items"} could not be undone — try again`,
+                    "error",
+                    { undoIds: failedIds, targetDate: currentToast.targetDate, showView: currentToast.showView },
+                );
+            }
+        } catch (err) {
+            if (toastIdRef.current !== currentToast.id) return;
+            flash(err instanceof Error ? err.message : "Undo failed", "error", {
+                undoIds: ids,
+                targetDate: currentToast.targetDate,
+                showView: currentToast.showView,
+            });
+        } finally {
+            undoLockRef.current = false;
+            setUndoing(false);
+        }
+    }, [toast, removeItems, flash]);
+
+    const handleViewTarget = useCallback((targetDate: string) => {
+        setSelectedDate(targetDate);
+        dismissToast();
+    }, [setSelectedDate, dismissToast]);
+
     const groupedItems = useMemo(
         () => MEALS.map((m) => ({ meal: m.id, emoji: m.emoji, items: items.filter((i) => i.meal === m.id) })),
         [items],
     );
 
     const dateLabel = fromYMD(selectedDate).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" });
+    const isTodayView = selectedDate === todayYMD();
+    const copyDisabled = copyingRowId !== null || isCopying;
 
     return (
         <div style={{ ...PAGE_VARS, minHeight: "100dvh", color: "var(--text)" }}>
@@ -736,15 +868,41 @@ export default function NutritionPage() {
                     .nut-daypicker .rdp-root { --rdp-day-width: 28px; --rdp-day-height: 34px; }
                 }
 
-                /* Food rows: container-aware macro columns */
-                .nut-meal-list { container: nut-meal / inline-size; }
-                .nut-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px 48px 48px 74px var(--act, 64px); align-items: center; position: relative; }
-                @container nut-meal (max-width: 520px) { .nut-row { grid-template-columns: minmax(0, 1fr) auto var(--act, 64px); column-gap: 12px; } .nut-pcf { display: none; } }
-                @media (pointer: coarse) { .nut-row { --act: 96px; } }
+                /* 3-up action strip under the AI input */
+                .nut-strip-btn { min-width: 0; min-height: 40px; padding: 0 10px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: border-color .15s ease, background .15s ease, opacity .15s ease; }
+                .nut-strip-btn:hover { filter: brightness(1.08); }
+                @container nut-page (max-width: 400px) { .nut-strip-btn { font-size: 12px; gap: 4px; padding: 0 4px; } }
+                @media (pointer: coarse) { .nut-strip-btn { min-height: 44px; } }
 
-                /* Row actions: always visible on touch, hover-revealed on pointer-fine */
+                /* Food rows: container-aware macro columns.
+                   --act reserves room for Copy/Edit/Remove on desktop so they
+                   never overlap kcal; touch collapses to a single 44px ⋯ button. */
+                .nut-meal-list { container: nut-meal / inline-size; }
+                .nut-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px 48px 48px 74px var(--act, 104px); align-items: center; position: relative; }
+                @container nut-meal (max-width: 520px) { .nut-row { grid-template-columns: minmax(0, 1fr) auto var(--act, 104px); column-gap: 12px; } .nut-pcf { display: none; } }
+                @media (pointer: coarse) { .nut-row { --act: 48px; } }
+
+                /* Row actions: reveal on hover AND focus-within for keyboard users (WCAG 2.1.1 / 2.4.7) */
                 .nut-actions { position: absolute; right: 4px; top: 0; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; transition: opacity .15s; }
-                @media (hover: hover) and (pointer: fine) { .nut-actions { opacity: 0; } .nut-row:hover .nut-actions { opacity: 1; } }
+                @media (hover: hover) and (pointer: fine) {
+                    .nut-actions { opacity: 0; }
+                    .nut-row:hover .nut-actions, .nut-row:focus-within .nut-actions { opacity: 1; }
+                }
+
+                /* Touch: collapse row actions into one ⋯ button */
+                .nut-more-btn { display: none; justify-self: end; width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-2); color: var(--dim); cursor: pointer; place-items: center; }
+                @media (pointer: coarse) {
+                    .nut-actions { display: none; }
+                    .nut-more-btn { display: grid; }
+                }
+
+                /* Meal header copy button */
+                .nut-meal-copy { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border); background: oklch(1 0 0 / .03); color: var(--dim); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+                @container nut-meal (max-width: 360px) { .nut-meal-copy-label { display: none; } .nut-meal-copy { width: 32px; padding: 0; } }
+                @media (pointer: coarse) {
+                    .nut-meal-copy { width: 44px; height: 44px; padding: 0; }
+                    .nut-meal-copy-label { display: none; }
+                }
 
                 /* Toast clears fixed mobile bottom tab bar */
                 .nut-toast { bottom: calc(var(--mobile-tabbar-h) + 0.5rem); }
@@ -820,7 +978,7 @@ export default function NutritionPage() {
                 </div>
 
                 {/* Input */}
-                <AIInput dateLabel={dateLabel} value={text} setValue={setText} onParse={handleSubmit} onManual={() => openModal("Breakfast", null)} onPhotoLog={openLogModal} isParsing={isParsing} />
+                <AIInput dateLabel={dateLabel} value={text} setValue={setText} onParse={handleSubmit} onManual={() => openModal("Breakfast", null)} onPhotoLog={openLogModal} onCopyRecent={openCopyRecent} isParsing={isParsing} />
 
                 {/* Food log */}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
@@ -842,7 +1000,12 @@ export default function NutritionPage() {
                     <div className="nut-meal-list" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
                         {groupedItems.map((g) => (
                             <MealSection key={g.meal} meal={g.meal} emoji={g.emoji} items={g.items}
+                                copyDisabled={copyDisabled}
+                                isTodayView={isTodayView}
                                 onAdd={(m) => openModal(m, null)}
+                                onCopyMeal={openMealCopy}
+                                onCopy={(it) => { void handleCopyRow(it); }}
+                                onOpenActions={setActionItem}
                                 onRemove={(id) => { deleteItem(id); }}
                                 onEdit={(it) => openModal(it.meal, it)} />
                         ))}
@@ -867,7 +1030,38 @@ export default function NutritionPage() {
             <LogMealModal key={`log-${logModal.nonce}`} open={logModal.open}
                 defaultDate={selectedDate} onClose={closeLogModal} onLogged={flash} />
 
-            <Toast msg={toast} />
+            {copySheet && (
+                <CopyFromRecentSheet
+                    open
+                    selectedDate={selectedDate}
+                    loggedDates={loggedDates}
+                    mealCopy={copySheet.mealCopy}
+                    mealCopySeedRows={copySheet.seedRows}
+                    onClose={closeCopySheet}
+                    onConfirmCopy={handleCopyToDate}
+                />
+            )}
+
+            {actionItem && (
+                <FoodRowActionSheet
+                    open
+                    item={actionItem}
+                    duplicate={isTodayView}
+                    isCopying={copyDisabled}
+                    onClose={() => setActionItem(null)}
+                    onCopy={(it) => { void handleCopyRow(it); }}
+                    onEdit={(it) => openModal(it.meal, it)}
+                    onRemove={(it) => { deleteItem(it.id); }}
+                />
+            )}
+
+            <CopyToast
+                toast={toast}
+                undoing={undoing}
+                onUndo={() => { void handleUndo(); }}
+                onView={handleViewTarget}
+                onDismiss={dismissToast}
+            />
 
             {parsedItems && (
                 <NutritionReviewModal items={parsedItems} onConfirm={handleConfirmSave} onCancel={cancelReview} isSubmitting={isConfirming} />
