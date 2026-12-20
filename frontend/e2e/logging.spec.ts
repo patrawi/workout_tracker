@@ -16,7 +16,7 @@ test("session_type + pain reach the /api/confirm payload", async ({ authedPage: 
 
   await page.goto("/");
 
-  await page.getByPlaceholder("Log your workout e.g. 'rdl 100kg 8 reps'...").fill("squat 100kg 8 reps");
+  await page.getByLabel("Workout notes").fill("squat 100kg 8 reps");
   await page.getByRole("button", { name: "Log Workout" }).click();
 
   // Progressive Overload capture UI present (spec §3.2/§3.3/§3.4).

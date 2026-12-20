@@ -20,6 +20,15 @@ export const SHEET_CLOSE_BTN_CLASS =
 export const SHEET_CANCEL_BTN_CLASS =
     "items-center justify-center min-h-11 px-5 rounded-xl text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--color-surface-200)]/50 transition-colors disabled:opacity-50";
 
+/** Shared height contract for the Weight/Reps/RPE row: aligns sibling Reps/RPE
+ *  labels with `WeightInput`'s `WeightUnitToggle` row — 44px coarse target +
+ *  padding + border = 50px. */
+export const WEIGHT_ROW_LABEL_HEIGHT_CLASS =
+    "sm:min-h-9 [@media(pointer:coarse)]:sm:min-h-[50px]";
+
+/** Standard label styling for the Reps/RPE siblings of `WeightInput`. */
+export const WEIGHT_ROW_LABEL_CLASS = `text-xs text-[var(--muted-foreground)] block mb-1.5 sm:flex sm:items-end ${WEIGHT_ROW_LABEL_HEIGHT_CLASS}`;
+
 /** Footer clearance above the home indicator. */
 export const SHEET_SAFE_AREA_STYLE = {
     paddingBottom: "max(1rem, env(safe-area-inset-bottom, 0px))",

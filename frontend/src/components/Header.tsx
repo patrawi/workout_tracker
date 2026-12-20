@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Home, BarChart3, BookOpen, UtensilsCrossed, User as UserIcon, LogOut, Sparkles } from "lucide-react";
+import { Home, BarChart3, BookOpen, UtensilsCrossed, User as UserIcon, LogOut, Sparkles, ArrowLeftRight } from "lucide-react";
 import { preloadRoute, type PreloadablePath } from "@/lib/route-preload";
 import { useMobileKeyboardOpen } from "@/hooks/useMobileKeyboardOpen";
+import WeightConverterSheet from "@/components/WeightConverterSheet";
 
 interface HeaderProps {
     onLogout?: () => void;
@@ -33,6 +35,7 @@ export default function Header({ onLogout }: HeaderProps) {
     const location = useLocation();
     const isProfileActive = matchesPath(location.pathname, "/profile");
     const isMobileKeyboardOpen = useMobileKeyboardOpen(location.pathname);
+    const [converterOpen, setConverterOpen] = useState(false);
 
     return (
         <>
@@ -55,18 +58,18 @@ export default function Header({ onLogout }: HeaderProps) {
                                 aria-hidden="true"
                             />
                         </div>
-                        <div>
-                            <span className="block text-base sm:text-xl font-bold tracking-tight text-gradient leading-none group-hover:brightness-110 transition-all">
+                        <div className="shrink-0">
+                            <span className="block whitespace-nowrap text-base sm:text-xl font-bold tracking-tight text-gradient leading-none group-hover:brightness-110 transition-all">
                                 Frictionless
                             </span>
-                            <span className="block text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-medium mt-0.5">
+                            <span className="block whitespace-nowrap text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-medium mt-0.5">
                                 AI Tracker
                             </span>
                         </div>
                     </Link>
 
                     {/* Desktop Navigation (aligned to 896px max-w-4xl track) */}
-                    <nav aria-label="Primary" className="hidden sm:flex items-center gap-1 bg-[var(--card)]/70 border border-[var(--border)]/60 rounded-2xl p-1 backdrop-blur-sm">
+                    <nav aria-label="Primary" className="hidden sm:flex items-center gap-0.5 md:gap-1 bg-[var(--card)]/70 border border-[var(--border)]/60 rounded-2xl p-1 backdrop-blur-sm">
                         {DESKTOP_NAV_LINKS.map((link) => {
                             const active = matchesPath(location.pathname, link.path);
                             return (
@@ -76,7 +79,7 @@ export default function Header({ onLogout }: HeaderProps) {
                                     aria-current={active ? "page" : undefined}
                                     onMouseEnter={() => preloadRoute(link.path)}
                                     onFocus={() => preloadRoute(link.path)}
-                                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${
+                                    className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 md:px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
                                         active
                                             ? "bg-[var(--accent-surface)] text-[var(--color-accent-400)] border border-[var(--accent-border)] font-semibold"
                                             : "text-[var(--muted-foreground)] border border-transparent hover:text-[var(--foreground)] hover:bg-[var(--color-surface-200)]/60"
@@ -88,16 +91,33 @@ export default function Header({ onLogout }: HeaderProps) {
                             );
                         })}
 
+                        <div className="w-px h-5 bg-[var(--border)] mx-0.5 md:mx-1 shrink-0" aria-hidden="true" />
+                        <button
+                            type="button"
+                            onClick={() => setConverterOpen(true)}
+                            aria-haspopup="dialog"
+                            aria-expanded={converterOpen}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-2 rounded-xl text-xs font-semibold tabular-nums transition-colors border ${
+                                converterOpen
+                                    ? "bg-[var(--accent-surface)] text-[var(--color-accent-400)] border-[var(--accent-border)]"
+                                    : "border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--color-surface-200)]/60"
+                            }`}
+                            title="Weight converter (lb ↔ kg)"
+                        >
+                            <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>lb↔kg</span>
+                        </button>
+
                         {onLogout ? (
                             <>
-                                <div className="w-px h-5 bg-[var(--border)] mx-1" aria-hidden="true" />
+                                <div className="w-px h-5 bg-[var(--border)] mx-0.5 md:mx-1 shrink-0" aria-hidden="true" />
                                 <button
                                     type="button"
                                     onClick={onLogout}
-                                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium text-[var(--muted-foreground)] hover:text-red-400 hover:bg-red-500/10 transition-colors group"
+                                    className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 md:px-3 py-2 rounded-xl text-sm font-medium text-[var(--muted-foreground)] hover:text-red-400 hover:bg-red-500/10 transition-colors group"
                                     title="Log out"
                                 >
-                                    <LogOut className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" aria-hidden="true" />
+                                    <LogOut className="w-4 h-4 shrink-0 group-hover:-translate-x-0.5 transition-transform" aria-hidden="true" />
                                     Logout
                                 </button>
                             </>
@@ -106,6 +126,21 @@ export default function Header({ onLogout }: HeaderProps) {
 
                     {/* Mobile Compact Top Actions (44x44 touch targets) */}
                     <div className="flex sm:hidden items-center gap-1.5">
+                        <button
+                            type="button"
+                            onClick={() => setConverterOpen(true)}
+                            aria-label="Open lb to kg converter"
+                            aria-haspopup="dialog"
+                            aria-expanded={converterOpen}
+                            className={`flex flex-col items-center justify-center w-11 h-11 rounded-xl border transition-colors ${
+                                converterOpen
+                                    ? "bg-[var(--accent-surface)] border-[var(--accent-border)] text-[var(--color-accent-400)]"
+                                    : "bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                            }`}
+                        >
+                            <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span className="text-[9px] font-bold leading-none mt-0.5 tracking-tight">lb·kg</span>
+                        </button>
                         <Link
                             to="/profile"
                             aria-label="Profile"
@@ -170,6 +205,8 @@ export default function Header({ onLogout }: HeaderProps) {
                     })}
                 </div>
             </nav>
+            {/* Global quick lb ↔ kg converter sheet */}
+            <WeightConverterSheet open={converterOpen} onClose={() => setConverterOpen(false)} />
         </>
     );
 }

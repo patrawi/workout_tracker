@@ -3,7 +3,8 @@ import { useMutation } from "@tanstack/react-query";
 import { workoutsApi } from "@/lib/api";
 import { formatEditModalDate } from "@/lib/date-utils";
 import BottomSheet from "@/components/BottomSheet";
-import { SHEET_CANCEL_BTN_CLASS } from "@/lib/sheet-styles";
+import WeightInput from "@/components/WeightInput";
+import { SHEET_CANCEL_BTN_CLASS, WEIGHT_ROW_LABEL_CLASS } from "@/lib/sheet-styles";
 import type { WorkoutRow } from "../types";
 
 interface EditModalProps {
@@ -131,24 +132,17 @@ export default function EditModal({ workout, onSave, onCancel }: EditModalProps)
                 </div>
 
                 {/* Weight / Reps / RPE */}
-                <div className="grid grid-cols-3 gap-3">
-                    <div className="min-w-0">
-                        <label htmlFor="edit-weight" className="text-xs text-[var(--muted-foreground)] block mb-1">
-                            {isBodyweight ? "Weight (BW)" : isAssisted ? "Assistance (kg)" : "Weight (kg)"}
-                        </label>
-                        <input
+                <div className="grid grid-cols-2 sm:grid-cols-[1.5fr_1fr_1fr] gap-3">
+                    <div className="col-span-2 sm:col-span-1 min-w-0">
+                        <WeightInput
                             id="edit-weight"
-                            type="number"
-                            value={weight}
-                            onChange={(e) => setWeight(Number(e.target.value))}
-                            className="glass-input w-full px-3 min-h-11 text-base sm:text-sm text-[var(--foreground)] tabular-nums"
-                            step="0.5"
-                            min="0"
-                            inputMode="decimal"
+                            label={isBodyweight ? "Weight (BW)" : isAssisted ? "Assistance" : "Weight"}
+                            valueKg={weight}
+                            onChangeKg={setWeight}
                         />
                     </div>
                     <div className="min-w-0">
-                        <label htmlFor="edit-reps" className="text-xs text-[var(--muted-foreground)] block mb-1">
+                        <label htmlFor="edit-reps" className={WEIGHT_ROW_LABEL_CLASS}>
                             Reps
                         </label>
                         <input
@@ -162,7 +156,7 @@ export default function EditModal({ workout, onSave, onCancel }: EditModalProps)
                         />
                     </div>
                     <div className="min-w-0">
-                        <label htmlFor="edit-rpe" className="text-xs text-[var(--muted-foreground)] block mb-1">
+                        <label htmlFor="edit-rpe" className={WEIGHT_ROW_LABEL_CLASS}>
                             RPE
                         </label>
                         <input

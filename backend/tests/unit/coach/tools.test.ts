@@ -255,4 +255,142 @@ describe("buildCoachTools", () => {
         expect(deps.coachPlanRepo.replaceDayType).not.toHaveBeenCalled();
         expect(tools.drainSessionPrescriptions()).toEqual([result.prescription]);
     });
+
+    test("session tools expose deterministic weight_lb and omit it for bodyweight sets", async () => {
+        const deps = createDeps();
+        deps.workoutRepo.getRecentSessionsWithWorkouts = mock(async () => [
+            {
+                ...session("2026-07-01", "Legs"),
+                workouts: [
+                    workout("Leg Press", "Legs"),
+                    {
+                        exercise_name: "Pull Up",
+                        muscle_group: "Legs",
+                        weight: 0,
+                        reps: 10,
+                        rpe: 8,
+                        is_bodyweight: true,
+                    },
+                ],
+            },
+        ]) as any;
+        const tools = buildCoachTools(deps as any, 1);
+
+        const sessions = JSON.parse(await tools.run("get_workout_sessions", { limit: 1 }));
+        expect(sessions[0].workouts[0].weight).toBe(50);
+        expect(sessions[0].workouts[0].weight_lb).toBe(110.2);
+        expect(sessions[0].workouts[1].weight).toBeNull();
+        expect(sessions[0].workouts[1].weight_lb).toBeNull();
+
+        const history = JSON.parse(await tools.run("get_day_type_history", { day_type: "Legs" }));
+        expect(history[0].exercises[0].weight).toBe(50);
+        expect(history[0].exercises[0].weight_lb).toBe(110.2);
+        expect(history[0].exercises[1].weight).toBeNull();
+        expect(history[0].exercises[1].weight_lb).toBeNull();
+    });
+
+    test("get_plan exposes deterministic target_weight_lb alongside kg targets", async () => {
+        const tools = buildCoachTools(createDeps() as any, 1);
+
+        const rows = JSON.parse(await tools.run("get_plan", {}));
+
+        const bench = rows.find((r: { exercise_name: string }) => r.exercise_name === "Bench Press");
+        const pullUp = rows.find((r: { exercise_name: string }) => r.exercise_name === "Pull Up / Assisted Pull Up");
+        expect(bench.target_weight).toBe(100);
+        expect(bench.target_weight_lb).toBe(220.5);
+        expect(pullUp.target_weight).toBeNull();
+        expect(pullUp.target_weight_lb).toBeNull();
+    });
+
+    test("get_overload_assessment exposes fromWeight_lb and toWeight_lb deterministically", async () => {
+        const deps = createDeps();
+        deps.coachPlanRepo.getAll = mock(async () => [
+            {
+                id: 1,
+                day_type: "Push",
+                position: 1,
+                exercise_name: "Bench Press",
+                is_bodyweight: false,
+                target_weight: 100,
+                sets: 3,
+                rep_low: 10,
+                rep_high: 12,
+                rpe_low: 8,
+                rpe_high: 9,
+                exercise_role: "compound",
+                progression_ladder: "double_12",
+                notes: "",
+                updated_at: "2026-07-01",
+            },
+        ]) as any;
+        const historySession = (id: number, date: string) => ({
+            session_id: id,
+            created_at: date,
+            session_type: "working",
+            gym_profile: "GymA",
+            sets: [
+                { weight: 100, reps: 12, rpe: 8, pain: false },
+                { weight: 100, reps: 12, rpe: 8, pain: false },
+                { weight: 100, reps: 12, rpe: 8, pain: false },
+            ],
+        });
+        deps.workoutRepo.getExerciseSetsWithContext = mock(async () => [
+            historySession(1, "2026-07-01"),
+            historySession(2, "2026-06-25"),
+            historySession(3, "2026-06-18"),
+        ]) as any;
+        const tools = buildCoachTools(deps as any, 1);
+
+        const result = JSON.parse(await tools.run("get_overload_assessment", { exercise_name: "Bench Press" }));
+
+        expect(result.latestWorking.fromWeight).toBe(100);
+        expect(result.latestWorking.fromWeight_lb).toBe(220.5);
+        expect(result.latestWorking.sets[0].weight_lb).toBe(220.5);
+        expect(result.recommendation.fromWeight).toBe(100);
+        expect(result.recommendation.fromWeight_lb).toBe(220.5);
+        expect(result.recommendation.toWeight).toBe(102.5);
+        expect(result.recommendation.toWeight_lb).toBe(226);
+    });
+
+    test("get_overload_assessment omits lb fields when the kg values are null", async () => {
+        const tools = buildCoachTools(createDeps() as any, 1);
+
+        const result = JSON.parse(await tools.run("get_overload_assessment", { exercise_name: "Bench Press" }));
+
+        expect(result.latestWorking).toBeNull();
+        expect(result.recommendation.fromWeight).toBeNull();
+        expect(result.recommendation.fromWeight_lb).toBeUndefined();
+        expect(result.recommendation.toWeight).toBeNull();
+        expect(result.recommendation.toWeight_lb).toBeUndefined();
+    });
+
+    test("get_overload_assessment exposes weight_lb on latestWorking.sets for held exercises", async () => {
+        const deps = createDeps();
+        const historySession = (id: number, date: string) => ({
+            session_id: id,
+            created_at: date,
+            session_type: "working",
+            gym_profile: "GymA",
+            sets: [
+                { weight: 100, reps: 8, rpe: 8, pain: false },
+                { weight: 100, reps: 8, rpe: 8, pain: false },
+                { weight: 100, reps: 8, rpe: 8, pain: false },
+            ],
+        });
+        deps.workoutRepo.getExerciseSetsWithContext = mock(async () => [
+            historySession(1, "2026-07-01"),
+            historySession(2, "2026-06-25"),
+            historySession(3, "2026-06-18"),
+        ]) as any;
+        const tools = buildCoachTools(deps as any, 1);
+
+        const result = JSON.parse(await tools.run("get_overload_assessment", { exercise_name: "Bench Press" }));
+
+        expect(result.recommendation.action).toBe("hold");
+        expect(result.latestWorking.fromWeight).toBe(0);
+        expect(result.latestWorking.fromWeight_lb).toBe(0);
+        expect(result.latestWorking.sets).toHaveLength(3);
+        expect(result.latestWorking.sets[0].weight).toBe(100);
+        expect(result.latestWorking.sets[0].weight_lb).toBe(220.5);
+    });
 });

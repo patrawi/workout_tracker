@@ -90,6 +90,8 @@ export function registerWorkoutRoutes(app: any, ctx: AppContext): void {
           notes_english: t.String(),
           tags: t.Array(t.String()),
           muscle_group: t.String(),
+          input_unit: t.Optional(t.Union([t.Literal("kg"), t.Literal("lb")])),
+          input_weight: t.Optional(t.Number()),
         })),
         activity: t.Optional(t.Object({
           walked_10k: t.Boolean(),

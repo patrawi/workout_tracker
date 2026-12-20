@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check, Dumbbell, Save, Sparkles, Send } from "lucide-react";
 import { coachApi } from "@/lib/api/coach";
 import { isImeComposing } from "@/lib/ime";
+import { formatDualWeight } from "@/lib/weight-unit";
 import type { CoachMessage, PlanExercise, PlanProposal, SessionPrescription } from "../coach.types";
 import { MarkdownMessage } from "./MarkdownMessage";
 
@@ -57,8 +58,14 @@ export const Bubble = memo(BubbleImpl);
 
 function ExerciseMeta({ exercise }: { exercise: PlanExercise }) {
     return (
-        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted-foreground)]">
-            <span>{exercise.is_bodyweight ? "BW" : exercise.target_weight != null ? `${exercise.target_weight}kg` : "No load"}</span>
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted-foreground)] tabular-nums">
+            <span>
+                {exercise.is_bodyweight
+                    ? "BW"
+                    : exercise.target_weight != null
+                        ? formatDualWeight(exercise.target_weight)
+                        : "No load"}
+            </span>
             <span>{exercise.sets} × {exercise.rep_low}{exercise.rep_high !== exercise.rep_low ? `-${exercise.rep_high}` : ""}</span>
             <span>RPE {exercise.rpe_low}{exercise.rpe_high !== exercise.rpe_low ? `-${exercise.rpe_high}` : ""}</span>
         </div>

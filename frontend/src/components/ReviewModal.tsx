@@ -4,7 +4,16 @@ import { SESSION_TYPES, SESSION_TYPE_LABELS } from "@/types";
 import { useGyms } from "@/features/workouts/hooks/useGyms";
 import { NO_RECOVERY, RECOVERY_ACTIVITIES, type RecoveryState } from "@/features/workouts/recovery";
 import BottomSheet from "@/components/BottomSheet";
-import { SHEET_CANCEL_BTN_CLASS } from "@/lib/sheet-styles";
+import WeightInput from "@/components/WeightInput";
+import { SHEET_CANCEL_BTN_CLASS, WEIGHT_ROW_LABEL_CLASS } from "@/lib/sheet-styles";
+
+/** Drop transient parse metadata so only canonical persisted fields reach onConfirm. */
+function stripTransientWeightMeta(item: WorkoutData): WorkoutData {
+    const clean = { ...item };
+    delete clean.input_unit;
+    delete clean.input_weight;
+    return clean;
+}
 
 interface ReviewModalProps {
     items: WorkoutData[];
@@ -29,7 +38,10 @@ export default function ReviewModal({
     onCancel,
     isSubmitting,
 }: ReviewModalProps) {
-    const [items, setItems] = useState<WorkoutData[]>(initialItems);
+    const [rows, setRows] = useState(() =>
+        initialItems.map((data, uid) => ({ uid, data })),
+    );
+    const items = useMemo(() => rows.map((r) => r.data), [rows]);
     const [recovery, setRecovery] = useState<RecoveryState>(NO_RECOVERY);
     const [notes, setNotes] = useState("");
     const [sessionType, setSessionType] = useState<SessionType>("working");
@@ -61,9 +73,11 @@ export default function ReviewModal({
 
     const updateItem = useCallback(
         (index: number, field: keyof WorkoutData, value: string | number | boolean) => {
-            setItems((prev) => {
+            setRows((prev) => {
                 const copy = [...prev];
-                copy[index] = { ...copy[index], [field]: value };
+                const target = copy[index];
+                if (!target) return prev;
+                copy[index] = { ...target, data: { ...target.data, [field]: value } };
                 return copy;
             });
         },
@@ -71,14 +85,15 @@ export default function ReviewModal({
     );
 
     const removeItem = useCallback((index: number) => {
-        setItems((prev) => prev.filter((_, i) => i !== index));
+        setRows((prev) => prev.filter((_, i) => i !== index));
     }, []);
 
     const handleConfirm = useCallback(() => {
         if (items.length === 0 || isSubmitting) return;
         // Convert local datetime-local value to UTC ISO string for storage
         const utcDate = new Date(workoutDate).toISOString().replace("T", " ").slice(0, 19);
-        onConfirm(rawText, items, utcDate, {
+        const cleanItems: WorkoutData[] = items.map(stripTransientWeightMeta);
+        onConfirm(rawText, cleanItems, utcDate, {
             ...recovery,
             notes,
             session_type: sessionType,
@@ -142,9 +157,9 @@ export default function ReviewModal({
             <p className="text-xs text-[var(--muted-foreground)] mb-3">📅 {displayDate}</p>
 
             <div className="space-y-3">
-                {items.map((item, i) => (
+                {rows.map(({ uid, data: item }, i) => (
                     <div
-                        key={i}
+                        key={uid}
                         className="rounded-xl bg-surface-100/50 border border-surface-300/20 p-4 hover:border-surface-300/40 transition-colors"
                     >
                         {/* Row 1: Exercise name + remove */}
@@ -152,6 +167,14 @@ export default function ReviewModal({
                             <span className="text-xs font-medium text-[var(--muted-foreground)] bg-[var(--color-surface-200)]/50 rounded-full px-2.5 py-0.5 whitespace-nowrap">
                                 #{i + 1}
                             </span>
+                            {item.input_unit === "lb" ? (
+                                <span
+                                    className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-surface)] text-[var(--color-accent-400)] whitespace-nowrap"
+                                    title="Converted from pounds to kilograms"
+                                >
+                                    lb → kg
+                                </span>
+                            ) : null}
                             <input
                                 type="text"
                                 value={item.exercise_name}
@@ -172,27 +195,20 @@ export default function ReviewModal({
                         </div>
 
                         {/* Row 2: Stats */}
-                        <div className="grid grid-cols-3 gap-3 mb-3">
-                            <div>
-                                <label className="text-xs text-[var(--muted-foreground)] block mb-1">
-                                    {item.is_bodyweight ? "Weight (BW)" : "Weight (kg)"}
-                                </label>
-                                <input
-                                    type="number"
-                                    value={item.weight}
-                                    onChange={(e) =>
-                                        updateItem(i, "weight", Number(e.target.value))
-                                    }
-                                    className="glass-input w-full px-3 min-h-11 text-base sm:text-sm text-[var(--foreground)] tabular-nums"
-                                    step="0.5"
-                                    min="0"
-                                    inputMode="decimal"
+                        <div className="grid grid-cols-2 sm:grid-cols-[1.5fr_1fr_1fr] gap-3 mb-3">
+                            <div className="col-span-2 sm:col-span-1 min-w-0">
+                                <WeightInput
+                                    label={item.is_bodyweight ? "Weight (BW)" : item.is_assisted ? "Assistance" : "Weight"}
+                                    valueKg={item.weight}
+                                    onChangeKg={(kg) => updateItem(i, "weight", kg)}
+                                    initialUnit={item.input_unit ?? "kg"}
+                                    initialInputWeight={item.input_weight}
                                     disabled={item.is_bodyweight && item.weight === 0}
                                     placeholder={item.is_bodyweight ? "Body weight" : "0"}
                                 />
                             </div>
-                            <div>
-                                <label className="text-xs text-[var(--muted-foreground)] block mb-1">
+                            <div className="min-w-0">
+                                <label className={WEIGHT_ROW_LABEL_CLASS}>
                                     Reps
                                 </label>
                                 <input
@@ -206,8 +222,8 @@ export default function ReviewModal({
                                     inputMode="numeric"
                                 />
                             </div>
-                            <div>
-                                <label className="text-xs text-[var(--muted-foreground)] block mb-1">
+                            <div className="min-w-0">
+                                <label className={WEIGHT_ROW_LABEL_CLASS}>
                                     RPE
                                 </label>
                                 <input

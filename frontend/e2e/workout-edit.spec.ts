@@ -39,9 +39,9 @@ test("edit a logged set sends a PATCH with the new weight", async ({ authedPage:
   await page.getByRole("button", { name: "Edit set 1" }).click();
   await expect(page.getByText("💾 Save Changes")).toBeVisible();
 
-  // Weight is the first number field in the modal (labels aren't htmlFor-associated,
-  // so target by role; order is Weight, Reps, RPE). Confirm it's the 80kg one first.
-  const weight = page.getByRole("spinbutton").first();
+  // Weight uses WeightInput (text + decimal inputMode with an associated label).
+  // Confirm it starts at 80 kg first.
+  const weight = page.getByLabel("Weight", { exact: true });
   await expect(weight).toHaveValue("80");
   await weight.fill("82.5");
   const patchReq = page.waitForRequest(

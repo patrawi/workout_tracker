@@ -1,8 +1,9 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 
 import { Moon } from "lucide-react";
 import DatePicker from "@/components/DatePicker";
 import { isImeComposing } from "@/lib/ime";
+import { extractWeightMentions, formatWeightNum } from "@/lib/weight-unit";
 
 interface WorkoutInputProps {
     onSubmit: (text: string, workoutDate: string) => Promise<void>;
@@ -25,6 +26,7 @@ export default function WorkoutInput({ onSubmit, isLoading, onRestDay, showRestD
 
     const datePart = workoutDate.slice(0, 10);
     const timePart = workoutDate.slice(11, 16);
+    const weightMentions = useMemo(() => extractWeightMentions(text), [text]);
 
     // Auto-resize textarea
     useEffect(() => {
@@ -67,7 +69,7 @@ export default function WorkoutInput({ onSubmit, isLoading, onRestDay, showRestD
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="Log your workout e.g. 'rdl 100kg 8 reps'..."
+                    placeholder="Log your workout e.g. 'rdl 100kg 8' or '10lbx12 @8'..."
                     disabled={isLoading}
                     autoComplete="off"
                     spellCheck={false}
@@ -75,6 +77,31 @@ export default function WorkoutInput({ onSubmit, isLoading, onRestDay, showRestD
                     className="w-full px-3 py-2 text-base text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] resize-none bg-transparent outline-none max-h-[200px] overflow-y-auto"
                     style={{ minHeight: "24px" }}
                 />
+
+                {weightMentions.length > 0 ? (
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        className="flex flex-wrap items-center gap-1.5 px-3"
+                    >
+                        {weightMentions.map((m) => (
+                            <span
+                                key={`${m.sourceUnit}-${m.rawValue}`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)]/60 bg-[var(--accent-surface)]/50 px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--foreground)]"
+                            >
+                                <span>
+                                    {formatWeightNum(m.rawValue, 2)} {m.sourceUnit}
+                                </span>
+                                <span className="text-[var(--muted-foreground)]" aria-hidden="true">
+                                    →
+                                </span>
+                                <span className="font-semibold text-[var(--color-accent-400)]">
+                                    {formatWeightNum(m.convertedValue, m.targetUnit === "kg" ? 2 : 1)} {m.targetUnit}
+                                </span>
+                            </span>
+                        ))}
+                    </div>
+                ) : null}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
                     {/* Date + Time */}

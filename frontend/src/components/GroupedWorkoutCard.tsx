@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { SESSION_TYPE_LABELS, type WorkoutRow } from "../types";
+import { formatWeightNum, kgToLb } from "@/lib/weight-unit";
 
 interface GroupedWorkoutCardProps {
     dateLabel: string;
@@ -145,7 +146,7 @@ export default function GroupedWorkoutCard({ dateLabel, exerciseName, sets, onEd
                     the row past the card. */}
                 <div className="flex items-center gap-2 px-3 py-2 text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold border-b border-white/5 mb-1">
                     <div className="w-7 shrink-0 text-center">Set</div>
-                    <div className="w-16 shrink-0 text-right">Weight</div>
+                    <div className="w-20 shrink-0 text-right">Weight</div>
                     <div className="w-9 shrink-0 text-center">Reps</div>
                     <div className="w-7 shrink-0 text-center">
                         RPE
@@ -167,14 +168,29 @@ export default function GroupedWorkoutCard({ dateLabel, exerciseName, sets, onEd
                                 <div className="w-7 shrink-0 text-center text-xs text-[var(--muted-foreground)] font-medium">
                                     {index + 1}
                                 </div>
-                                <div className="w-16 shrink-0 text-right">
+                                <div className="w-20 shrink-0 text-right">
                                     {set.is_bodyweight && set.weight === 0 ? (
                                         <span className="text-[10px] leading-tight font-bold text-[var(--chart-2)]">Bodyweight</span>
                                     ) : (
-                                        <div className="flex items-baseline justify-end gap-0.5">
-                                            <span className="text-[15px] font-bold text-white tabular-nums tracking-tight">{set.weight}</span>
-                                            <span className="text-[11px] text-[var(--muted-foreground)] font-medium">kg</span>
-                                            {set.is_assisted && <span className="text-[10px] text-[var(--chart-3)] ml-1 font-semibold">(ast)</span>}
+                                        <div className="flex flex-col items-end min-w-0">
+                                            <div className="flex items-baseline justify-end gap-0.5 whitespace-nowrap">
+                                                <span className="text-[15px] font-bold text-white tabular-nums tracking-tight">
+                                                    {formatWeightNum(set.weight, 2)}
+                                                </span>
+                                                <span className="text-[11px] text-[var(--muted-foreground)] font-medium">kg</span>
+                                            </div>
+                                            {set.weight > 0 ? (
+                                                <span className="whitespace-nowrap text-[10px] tabular-nums leading-tight text-[var(--muted-foreground)]">
+                                                    {formatWeightNum(kgToLb(set.weight), 1)} lb
+                                                    {set.is_assisted ? (
+                                                        <span className="font-semibold text-[var(--chart-3)]"> · ast</span>
+                                                    ) : null}
+                                                </span>
+                                            ) : set.is_assisted ? (
+                                                <span className="whitespace-nowrap text-[10px] font-semibold leading-tight text-[var(--chart-3)]">
+                                                    (ast)
+                                                </span>
+                                            ) : null}
                                         </div>
                                     )}
                                 </div>

@@ -3,6 +3,7 @@ import { isValidDateString } from "../lib/date";
 import { classifySession } from "./classify";
 import { assessExercise } from "./overload";
 import { summarizeGymAvailability } from "../exercises/gym-availability";
+import { kgToLb } from "../lib/weight-unit";
 import type { CoachPlanInput } from "../repositories/coach-plan.repository";
 import {
     DEFAULT_EXERCISE_ROLE,
@@ -152,6 +153,7 @@ function formatWorkoutSession(s: {
             exercise_name: w.exercise_name,
             muscle_group: w.muscle_group,
             weight: w.is_bodyweight ? null : w.weight,
+            weight_lb: w.is_bodyweight ? null : kgToLb(w.weight),
             is_bodyweight: w.is_bodyweight,
             reps: w.reps,
             rpe: w.rpe,
@@ -401,6 +403,7 @@ export function buildCoachTools(deps: CoachServiceDeps, userId: number): {
                         workouts: s.workouts.map((w) => ({
                             exercise_name: w.exercise_name,
                             weight: w.is_bodyweight ? null : w.weight,
+                            weight_lb: w.is_bodyweight ? null : kgToLb(w.weight),
                             is_bodyweight: w.is_bodyweight,
                             reps: w.reps,
                             rpe: w.rpe,
@@ -436,6 +439,7 @@ export function buildCoachTools(deps: CoachServiceDeps, userId: number): {
                         exercise_name: r.exercise_name,
                         is_bodyweight: r.is_bodyweight,
                         target_weight: r.target_weight,
+                        target_weight_lb: r.target_weight != null ? kgToLb(r.target_weight) : null,
                         sets: r.sets,
                         rep_low: r.rep_low,
                         rep_high: r.rep_high,
@@ -520,12 +524,36 @@ export function buildCoachTools(deps: CoachServiceDeps, userId: number): {
                         notes_english: set.notes_english,
                     })));
 
+                const recommendation = assessment.recommendation;
+                const assessmentWithLb = {
+                    ...assessment,
+                    latestWorking: assessment.latestWorking
+                        ? {
+                            ...assessment.latestWorking,
+                            sets: assessment.latestWorking.sets.map((set) => ({
+                                ...set,
+                                weight_lb: kgToLb(set.weight),
+                            })),
+                            fromWeight_lb: kgToLb(assessment.latestWorking.fromWeight),
+                        }
+                        : null,
+                    recommendation: {
+                        ...recommendation,
+                        ...(recommendation.fromWeight != null
+                            ? { fromWeight_lb: kgToLb(recommendation.fromWeight) }
+                            : {}),
+                        ...(recommendation.toWeight != null
+                            ? { toWeight_lb: kgToLb(recommendation.toWeight) }
+                            : {}),
+                    },
+                };
+
                 return JSON.stringify({
                     exercise_name: exercise,
                     plan_exercise_name: target.exercise_name,
                     history_exercise_names: historyExerciseNames,
                     as_of_session_id: asOfSessionId,
-                    ...assessment,
+                    ...assessmentWithLb,
                     painComments,
                 });
             }

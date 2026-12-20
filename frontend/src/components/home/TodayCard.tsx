@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { workoutsApi } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { getLocalDateStr } from "@/lib/date-utils";
+import { formatDualWeight } from "@/lib/weight-unit";
 import type { WorkoutRow } from "@/types";
 
 interface ExerciseGroup {
@@ -23,7 +24,7 @@ function summarize(rows: WorkoutRow[]): ExerciseGroup[] {
     return Array.from(byExercise.values()).map((sets) => {
         // Display the heaviest set as representative.
         const top = sets.reduce((a, b) => (b.weight > a.weight ? b : a), sets[0]);
-        const load = top.is_bodyweight ? "Bodyweight" : `${top.weight} kg`;
+        const load = top.is_bodyweight ? "Bodyweight" : formatDualWeight(top.weight);
         return {
             name: top.exercise_name,
             detail: `${load} · ${top.reps} reps · ${sets.length} set${sets.length !== 1 ? "s" : ""}`,
@@ -70,7 +71,7 @@ export default function TodayCard() {
                         >
                             <div className="min-w-0">
                                 <div className="text-sm font-semibold text-[var(--foreground)] truncate">{g.name}</div>
-                                <div className="text-xs text-[var(--muted-foreground)] mt-0.5">{g.detail}</div>
+                                <div className="text-xs text-[var(--muted-foreground)] tabular-nums mt-0.5">{g.detail}</div>
                             </div>
                             {g.tag && <span className="tag-pill shrink-0 uppercase tracking-wide">{g.tag}</span>}
                         </div>
