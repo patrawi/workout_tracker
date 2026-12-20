@@ -1,3 +1,5 @@
+import type { WeightUnit } from "@/lib/weight-unit";
+
 // Progressive Overload — session-level training context (spec §3.3 / §3.4).
 export const SESSION_TYPES = [
     "working",
@@ -31,6 +33,9 @@ export interface WorkoutData {
     notes_thai: string;
     notes_english: string;
     tags: string[];
+    /** Transient parse metadata when user logged in lb. */
+    input_unit?: WeightUnit;
+    input_weight?: number;
 }
 
 export interface SessionActivityData {

@@ -1,12 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { coachApi } from "@/lib/api/coach";
+import { formatWeightNum, kgToLb } from "@/lib/weight-unit";
 import { PLAN_DAY_TYPES, type CoachPlanGrouped, type PlanDayType, type PlanRow, type UpperSourceDayType } from "../coach.types";
 
 const PLAN_KEY = ["coach", "plan"] as const;
 
-function formatWeight(r: PlanRow): string {
-  if (r.is_bodyweight) return "BW";
-  return r.target_weight != null ? `${r.target_weight}kg` : "—";
+function WeightCell({ row }: { row: PlanRow }) {
+  if (row.is_bodyweight) return <>BW</>;
+  if (row.target_weight == null) return <>—</>;
+  return (
+    <span className="tabular-nums">
+      <span>{formatWeightNum(row.target_weight, 2)} kg</span>
+      {row.target_weight > 0 ? (
+        <span className="text-[11px] text-[var(--muted-foreground)] ml-1">
+          ({formatWeightNum(kgToLb(row.target_weight), 1)} lb)
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 function formatUpdated(rows: PlanRow[]): string | null {
@@ -102,7 +113,7 @@ function DayCard({ day, rows }: { day: PlanDayType; rows: PlanRow[] }) {
               {rows.map((r) => (
                 <tr key={r.id} className="border-t border-[var(--border)]">
                   <td className="px-4 py-2 text-[var(--foreground)]">{r.exercise_name}</td>
-                  <td className="px-2 py-2 whitespace-nowrap">{formatWeight(r)}</td>
+                  <td className="px-2 py-2 whitespace-nowrap"><WeightCell row={r} /></td>
                   <td className="px-2 py-2 whitespace-nowrap">{r.sets} × {r.rep_low}{r.rep_high !== r.rep_low ? `–${r.rep_high}` : ""}</td>
                   <td className="px-2 py-2 pr-4 whitespace-nowrap">{r.rpe_low}{r.rpe_high !== r.rpe_low ? `–${r.rpe_high}` : ""}</td>
                 </tr>
@@ -146,7 +157,7 @@ function UpperFlexCard({ rows }: { rows: UpperFlexRow[] }) {
                   </span>
                 </td>
                 <td className="px-2 py-2 text-[var(--foreground)]">{row.exercise_name}</td>
-                <td className="px-2 py-2 whitespace-nowrap">{formatWeight(row)}</td>
+                <td className="px-2 py-2 whitespace-nowrap"><WeightCell row={row} /></td>
                 <td className="px-2 py-2 whitespace-nowrap">{row.sets} × {row.rep_low}{row.rep_high !== row.rep_low ? `–${row.rep_high}` : ""}</td>
                 <td className="px-2 py-2 pr-4 whitespace-nowrap">{row.rpe_low}{row.rpe_high !== row.rpe_low ? `–${row.rpe_high}` : ""}</td>
               </tr>

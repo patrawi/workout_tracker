@@ -22,5 +22,5 @@ test("sign in unlocks the app", async ({ page }) => {
   expect(body.password).toBe(TEST_PASSWORD);
 
   // …and the gate opened (auto-waits through the auth state flip).
-  await expect(page.getByPlaceholder("Log your workout e.g. 'rdl 100kg 8 reps'...")).toBeVisible();
+  await expect(page.getByLabel("Workout notes")).toBeVisible();
 });

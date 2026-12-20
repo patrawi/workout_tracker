@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import BottomSheet from "@/components/BottomSheet";
-import { SHEET_CANCEL_BTN_CLASS } from "@/lib/sheet-styles";
+import WeightInput from "@/components/WeightInput";
+import { SHEET_CANCEL_BTN_CLASS, WEIGHT_ROW_LABEL_CLASS } from "@/lib/sheet-styles";
 import type { WorkoutRow } from "../types";
 
 interface AddModalProps {
@@ -87,24 +88,17 @@ export default function AddModal({ exerciseName, defaultValues, onSave, onCancel
                 </div>
 
                 {/* Weight / Reps / RPE */}
-                <div className="grid grid-cols-3 gap-3">
-                    <div className="min-w-0">
-                        <label htmlFor="add-weight" className="text-xs text-[var(--muted-foreground)] block mb-1">
-                            {isBodyweight ? "Weight (BW)" : isAssisted ? "Assistance (kg)" : "Weight (kg)"}
-                        </label>
-                        <input
+                <div className="grid grid-cols-2 sm:grid-cols-[1.5fr_1fr_1fr] gap-3">
+                    <div className="col-span-2 sm:col-span-1 min-w-0">
+                        <WeightInput
                             id="add-weight"
-                            type="number"
-                            value={weight}
-                            onChange={(e) => setWeight(Number(e.target.value))}
-                            className="glass-input w-full px-3 min-h-11 text-base sm:text-sm text-[var(--foreground)] tabular-nums"
-                            step="0.5"
-                            min="0"
-                            inputMode="decimal"
+                            label={isBodyweight ? "Weight (BW)" : isAssisted ? "Assistance" : "Weight"}
+                            valueKg={weight}
+                            onChangeKg={setWeight}
                         />
                     </div>
                     <div className="min-w-0">
-                        <label htmlFor="add-reps" className="text-xs text-[var(--muted-foreground)] block mb-1">
+                        <label htmlFor="add-reps" className={WEIGHT_ROW_LABEL_CLASS}>
                             Reps
                         </label>
                         <input
@@ -118,7 +112,7 @@ export default function AddModal({ exerciseName, defaultValues, onSave, onCancel
                         />
                     </div>
                     <div className="min-w-0">
-                        <label htmlFor="add-rpe" className="text-xs text-[var(--muted-foreground)] block mb-1">
+                        <label htmlFor="add-rpe" className={WEIGHT_ROW_LABEL_CLASS}>
                             RPE
                         </label>
                         <input

@@ -1,4 +1,5 @@
 import type { SessionType } from "./constants";
+import type { WeightUnit } from "./lib/weight-unit";
 
 export interface WorkoutData {
   exercise_name: string;
@@ -13,6 +14,9 @@ export interface WorkoutData {
   notes_english: string;
   tags: string[];
   muscle_group: string;
+  /** Transient parse metadata (not persisted): unit + raw weight when user logged in lb. */
+  input_unit?: WeightUnit;
+  input_weight?: number;
 }
 
 export interface WorkoutRow extends WorkoutData {
