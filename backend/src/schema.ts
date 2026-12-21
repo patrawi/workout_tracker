@@ -13,6 +13,7 @@ import {
     vector,
 } from "drizzle-orm/pg-core";
 import type { ExerciseRole, ProgressionLadder } from "./constants";
+import type { CoachPlanProposal, CoachSessionPrescription } from "./coach/tools";
 import type {
     CalculationResult,
     ComponentKind,
@@ -208,6 +209,46 @@ export const coachKnowledge = pgTable("coach_knowledge", {
 }, (table) => [
     index("coach_knowledge_position_idx").on(table.position),
 ]);
+
+// ——— Coach Chat Threads & Messages (PAT-64) ———
+// Server-persisted conversation history, scoped to users.id. Threads are
+// addressed by a non-sequential UUID string; messages keep monotonic serial
+// ids for stable oldest→newest ordering inside a thread.
+export const coachThreads = pgTable(
+    "coach_threads",
+    {
+        id: text("id").primaryKey(),
+        user_id: integer("user_id")
+            .notNull()
+            .references(() => users.id),
+        title: text("title").notNull(),
+        created_at: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+        updated_at: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    },
+    (table) => [
+        index("coach_threads_user_updated_idx").on(table.user_id, table.updated_at),
+    ],
+);
+
+export const coachMessages = pgTable(
+    "coach_messages",
+    {
+        id: serial("id").primaryKey(),
+        thread_id: text("thread_id")
+            .notNull()
+            .references(() => coachThreads.id, { onDelete: "cascade" }),
+        role: text("role").$type<"user" | "coach">().notNull(),
+        text: text("text").default("").notNull(),
+        reasoning: text("reasoning"),
+        proposal: jsonb("proposal").$type<CoachPlanProposal | null>(),
+        prescription: jsonb("prescription").$type<CoachSessionPrescription | null>(),
+        status: text("status").$type<"streaming" | "complete" | "error">().default("complete").notNull(),
+        created_at: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    },
+    (table) => [
+        index("coach_messages_thread_id_idx").on(table.thread_id, table.id),
+    ],
+);
 
 // ——— Profile Table ———
 // Was a singleton (id always = 1); now per-user rows keyed by the unique

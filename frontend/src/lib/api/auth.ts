@@ -1,7 +1,14 @@
 import { api } from "../api-client";
 
 function clearPrivateBrowserState() {
-    localStorage.removeItem("coach:msgs");
+    // Coach history migrated to Postgres; both legacy stores may still hold
+    // another user's drafts on this device, so logout must clear them too.
+    try {
+        localStorage.removeItem("coach:msgs");
+        localStorage.removeItem("coach.chatSessions");
+    } catch {
+        // Storage unavailable — nothing to clear.
+    }
     navigator.serviceWorker?.controller?.postMessage({ type: "CLEAR_PRIVATE_CACHES" });
 }
 

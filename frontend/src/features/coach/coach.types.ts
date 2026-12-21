@@ -1,11 +1,40 @@
 export type CoachRole = "user" | "coach";
+export type CoachMessageStatus = "streaming" | "complete" | "error";
 
 export interface CoachMessage {
+  id?: number;
   role: CoachRole;
   text: string;
   reasoning?: string;
   proposal?: PlanProposal;
   prescription?: SessionPrescription;
+  status?: CoachMessageStatus;
+  created_at?: string;
+}
+
+export interface CoachThreadSummary {
+  id: string;
+  title: string;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CoachThreadDetail {
+  thread: CoachThreadSummary;
+  messages: CoachMessage[];
+}
+
+export interface CoachThreadListResponse {
+  threads: CoachThreadSummary[];
+  hasMore: boolean;
+}
+
+export interface LegacyImportSession {
+  title?: string;
+  updatedAt?: number | string;
+  createdAt?: number | string;
+  messages: CoachMessage[];
 }
 
 export type PlanDayType = "Push" | "Pull" | "Legs";
@@ -54,6 +83,12 @@ export interface PlanRow extends PlanExercise {
 export type CoachPlanGrouped = Record<PlanDayType, PlanRow[]>;
 
 export type CoachStreamEvent =
+  | {
+      type: "thread";
+      thread: CoachThreadSummary;
+      user_message_id: number;
+      assistant_message_id: number;
+    }
   | { type: "reasoning" | "content"; text: string }
   | { type: "plan_proposal"; proposal: PlanProposal }
   | { type: "session_prescription"; prescription: SessionPrescription };
