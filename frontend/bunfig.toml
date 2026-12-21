@@ -1,3 +1,0 @@
-[test]
-# Playwright specs are run by `bunx playwright test`, not `bun test`.
-pathIgnorePatterns = ["e2e/**", "e2e-live/**"]

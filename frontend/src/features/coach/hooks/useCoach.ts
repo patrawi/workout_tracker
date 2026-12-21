@@ -110,9 +110,28 @@ export function useCoach(
     const [limit, setLimit] = useState(PAGE_SIZE);
     const [overlay, setOverlay] = useState<StreamingOverlay | null>(null);
     const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
+    const overlayRef = useRef<StreamingOverlay | null>(null);
     const streamingControllerRef = useRef<AbortController | null>(null);
     const streamOwnerRef = useRef<string | null>(null);
     const previousActiveThreadIdRef = useRef<string | null>(activeThreadId);
+
+    const writeOverlay = useCallback(
+        (updater: (prev: StreamingOverlay | null) => StreamingOverlay | null) => {
+            const next = updater(overlayRef.current);
+            overlayRef.current = next;
+            setOverlay(next);
+        },
+        [],
+    );
+
+    const scheduleClearOverlay = useCallback(() => {
+        overlayRef.current = null;
+        // Defer the state update so the effect body never triggers a
+        // synchronous cascading render.
+        queueMicrotask(() => {
+            if (overlayRef.current === null) setOverlay(null);
+        });
+    }, []);
 
     const threadsQuery = useQuery({
         queryKey: ["coach", "threads", limit],
@@ -139,6 +158,7 @@ export function useCoach(
         },
         enabled: Boolean(activeThreadId),
         refetchOnMount: "always",
+        staleTime: 0,
         retry: false,
         refetchInterval: (query) => {
             const data = query.state.data as CoachThreadDetail | undefined;
@@ -171,23 +191,37 @@ export function useCoach(
         if (previous === activeThreadId) return;
 
         const controller = streamingControllerRef.current;
-        if (!controller) return;
         const owner = streamOwnerRef.current;
+        const currentOverlay = overlayRef.current;
 
-        // URL catching up to the thread created/continued by this stream.
-        if (owner !== null && owner === activeThreadId) return;
-        // Pending new thread with URL still bare /coach.
-        if (owner === null && activeThreadId === null) return;
+        // Intentional null -> newThreadId transition triggered by onThreadCreated
+        // for the same in-flight send: preserve the optimistic overlay/stream.
+        if (controller && previous === null && owner !== null && owner === activeThreadId) {
+            return;
+        }
 
-        controller.abort();
-        streamingControllerRef.current = null;
-        streamOwnerRef.current = null;
-        // Clear asynchronously so the effect body does not trigger a
-        // synchronous cascading render; skip if a new stream already started.
-        queueMicrotask(() => {
-            if (streamingControllerRef.current === null) setOverlay(null);
-        });
-    }, [activeThreadId]);
+        if (controller) {
+            controller.abort();
+            streamingControllerRef.current = null;
+            const detachedThreadId = owner ?? currentOverlay?.threadId ?? null;
+            streamOwnerRef.current = null;
+            if (detachedThreadId) {
+                void queryClient.invalidateQueries({
+                    queryKey: ["coach", "thread", detachedThreadId],
+                });
+            }
+            void queryClient.invalidateQueries({ queryKey: ["coach", "threads"] });
+            scheduleClearOverlay();
+            return;
+        }
+
+        // No active network stream, but a completed/error/pre-turn overlay may
+        // still be pinned: navigating away clears it unconditionally.
+        if (currentOverlay) {
+            streamOwnerRef.current = null;
+            scheduleClearOverlay();
+        }
+    }, [activeThreadId, queryClient, scheduleClearOverlay]);
 
     useEffect(
         () => () => {
@@ -201,151 +235,6 @@ export function useCoach(
         if (!threadsQuery.data?.hasMore || threadsQuery.isFetching) return;
         setLimit((current) => current + PAGE_SIZE);
     }, [threadsQuery.data?.hasMore, threadsQuery.isFetching]);
-
-    const send = useCallback(
-        (rawText: string) => {
-            const clean = rawText.trim();
-            if (!clean || streamingControllerRef.current) return;
-
-            const controller = new AbortController();
-            streamingControllerRef.current = controller;
-            streamOwnerRef.current = activeThreadId;
-            const originThreadId = activeThreadId;
-
-            setOverlay(() => ({
-                threadId: activeThreadId,
-                originThreadId,
-                userText: clean,
-                text: "",
-                reasoning: "",
-                status: "streaming",
-            }));
-
-            coachApi
-                .sendThreadMessageStream(
-                    {
-                        ...(activeThreadId ? { thread_id: activeThreadId } : {}),
-                        message: clean,
-                    },
-                    (evt) => {
-                        if (
-                            controller.signal.aborted ||
-                            streamingControllerRef.current !== controller
-                        ) {
-                            return;
-                        }
-                        if (evt.type === "thread") {
-                            streamOwnerRef.current = evt.thread.id;
-                            setOverlay((prev) =>
-                                prev
-                                    ? {
-                                          ...prev,
-                                          threadId: evt.thread.id,
-                                          userMessageId: evt.user_message_id,
-                                          assistantMessageId: evt.assistant_message_id,
-                                      }
-                                    : prev,
-                            );
-                            onThreadCreated(evt.thread.id);
-                            void queryClient.invalidateQueries({
-                                queryKey: ["coach", "threads"],
-                            });
-                        } else if (evt.type === "reasoning") {
-                            setOverlay((prev) =>
-                                prev ? { ...prev, reasoning: prev.reasoning + evt.text } : prev,
-                            );
-                        } else if (evt.type === "content") {
-                            setOverlay((prev) =>
-                                prev ? { ...prev, text: prev.text + evt.text } : prev,
-                            );
-                        } else if (evt.type === "plan_proposal") {
-                            setOverlay((prev) =>
-                                prev ? { ...prev, proposal: evt.proposal } : prev,
-                            );
-                        } else if (evt.type === "session_prescription") {
-                            setOverlay((prev) =>
-                                prev ? { ...prev, prescription: evt.prescription } : prev,
-                            );
-                        }
-                    },
-                    controller.signal,
-                )
-                .then(async () => {
-                    if (
-                        controller.signal.aborted ||
-                        streamingControllerRef.current !== controller
-                    ) {
-                        return;
-                    }
-                    const threadId = streamOwnerRef.current;
-                    if (threadId) {
-                        await Promise.all([
-                            queryClient.invalidateQueries({
-                                queryKey: ["coach", "thread", threadId],
-                            }),
-                            queryClient.invalidateQueries({ queryKey: ["coach", "threads"] }),
-                        ]);
-                    } else {
-                        await queryClient.invalidateQueries({ queryKey: ["coach", "threads"] });
-                    }
-                    if (streamingControllerRef.current !== controller) return;
-                    streamingControllerRef.current = null;
-                    streamOwnerRef.current = null;
-                    setOverlay(() => null);
-                })
-                .catch(async (error: unknown) => {
-                    if (
-                        controller.signal.aborted ||
-                        streamingControllerRef.current !== controller
-                    ) {
-                        return;
-                    }
-                    const message = error instanceof Error ? error.message : String(error);
-                    const threadId = streamOwnerRef.current;
-                    if (threadId) {
-                        await Promise.all([
-                            queryClient.invalidateQueries({
-                                queryKey: ["coach", "thread", threadId],
-                            }),
-                            queryClient.invalidateQueries({ queryKey: ["coach", "threads"] }),
-                        ]);
-                        if (streamingControllerRef.current !== controller) return;
-                        streamingControllerRef.current = null;
-                        streamOwnerRef.current = null;
-                        setOverlay(() => null);
-                    } else {
-                        // Failed before the server created a thread (validation,
-                        // auth, config): show the error inline so the user can retry.
-                        streamingControllerRef.current = null;
-                        streamOwnerRef.current = null;
-                        setOverlay((prev) =>
-                            prev
-                                ? {
-                                      ...prev,
-                                      status: "error",
-                                      error: message,
-                                      text: prev.text || `⚠️ ${message}`,
-                                  }
-                                : prev,
-                        );
-                        void queryClient.invalidateQueries({ queryKey: ["coach", "threads"] });
-                    }
-                });
-        },
-        [activeThreadId, onThreadCreated, queryClient],
-    );
-
-    /** Clear the optimistic overlay and detach the UI stream when the user
-     *  starts a new chat (the server still finishes and saves the thread). */
-    const newChat = useCallback(() => {
-        const controller = streamingControllerRef.current;
-        if (controller) {
-            controller.abort();
-            streamingControllerRef.current = null;
-            streamOwnerRef.current = null;
-            setOverlay(() => null);
-        }
-    }, []);
 
     const deleteMutation = useMutation({
         mutationFn: async (id: string) => {
@@ -414,6 +303,184 @@ export function useCoach(
                 ? activeThreadQuery.error.message
                 : "Chat thread not found"
             : null;
+
+    const send = useCallback(
+        (rawText: string) => {
+            const clean = rawText.trim();
+            // Block duplicate sends while local streaming, post-refresh polling
+            // (typing), initial thread hydration, or a thread load error.
+            if (
+                !clean ||
+                streamingControllerRef.current ||
+                typing ||
+                threadLoading ||
+                Boolean(threadError)
+            ) {
+                return;
+            }
+
+            const controller = new AbortController();
+            streamingControllerRef.current = controller;
+            streamOwnerRef.current = activeThreadId;
+            const originThreadId = activeThreadId;
+            let turnCreated = false;
+
+            writeOverlay(() => ({
+                threadId: activeThreadId,
+                originThreadId,
+                userText: clean,
+                text: "",
+                reasoning: "",
+                status: "streaming",
+            }));
+
+            coachApi
+                .sendThreadMessageStream(
+                    {
+                        ...(activeThreadId ? { thread_id: activeThreadId } : {}),
+                        message: clean,
+                    },
+                    (evt) => {
+                        if (
+                            controller.signal.aborted ||
+                            streamingControllerRef.current !== controller
+                        ) {
+                            return;
+                        }
+                        if (evt.type === "thread") {
+                            turnCreated = true;
+                            streamOwnerRef.current = evt.thread.id;
+                            writeOverlay((prev) =>
+                                prev
+                                    ? {
+                                          ...prev,
+                                          threadId: evt.thread.id,
+                                          userMessageId: evt.user_message_id,
+                                          assistantMessageId: evt.assistant_message_id,
+                                      }
+                                    : prev,
+                            );
+                            onThreadCreated(evt.thread.id);
+                            void queryClient.invalidateQueries({
+                                queryKey: ["coach", "threads"],
+                            });
+                        } else if (evt.type === "reasoning") {
+                            writeOverlay((prev) =>
+                                prev ? { ...prev, reasoning: prev.reasoning + evt.text } : prev,
+                            );
+                        } else if (evt.type === "content") {
+                            writeOverlay((prev) =>
+                                prev ? { ...prev, text: prev.text + evt.text } : prev,
+                            );
+                        } else if (evt.type === "plan_proposal") {
+                            writeOverlay((prev) =>
+                                prev ? { ...prev, proposal: evt.proposal } : prev,
+                            );
+                        } else if (evt.type === "session_prescription") {
+                            writeOverlay((prev) =>
+                                prev ? { ...prev, prescription: evt.prescription } : prev,
+                            );
+                        }
+                    },
+                    controller.signal,
+                )
+                .then(async () => {
+                    if (
+                        controller.signal.aborted ||
+                        streamingControllerRef.current !== controller
+                    ) {
+                        return;
+                    }
+                    const threadId = streamOwnerRef.current;
+                    if (threadId) {
+                        await Promise.all([
+                            queryClient.invalidateQueries({
+                                queryKey: ["coach", "thread", threadId],
+                            }),
+                            queryClient.invalidateQueries({ queryKey: ["coach", "threads"] }),
+                        ]);
+                    } else {
+                        await queryClient.invalidateQueries({ queryKey: ["coach", "threads"] });
+                    }
+                    if (streamingControllerRef.current !== controller) return;
+                    streamingControllerRef.current = null;
+                    streamOwnerRef.current = null;
+                    writeOverlay(() => null);
+                })
+                .catch(async (error: unknown) => {
+                    if (
+                        controller.signal.aborted ||
+                        streamingControllerRef.current !== controller
+                    ) {
+                        return;
+                    }
+                    const message = error instanceof Error ? error.message : String(error);
+
+                    if (turnCreated) {
+                        // The server created the turn and persisted the error
+                        // reply in Postgres; sync from cache, then clear overlay.
+                        const threadId = streamOwnerRef.current;
+                        if (threadId) {
+                            await Promise.all([
+                                queryClient.invalidateQueries({
+                                    queryKey: ["coach", "thread", threadId],
+                                }),
+                                queryClient.invalidateQueries({ queryKey: ["coach", "threads"] }),
+                            ]);
+                        } else {
+                            await queryClient.invalidateQueries({ queryKey: ["coach", "threads"] });
+                        }
+                        if (streamingControllerRef.current !== controller) return;
+                        streamingControllerRef.current = null;
+                        streamOwnerRef.current = null;
+                        writeOverlay(() => null);
+                    } else {
+                        // Failed before a turn was created (400/409/502/network):
+                        // keep the error visible inline so the user can retry or
+                        // dismiss it explicitly.
+                        streamingControllerRef.current = null;
+                        streamOwnerRef.current = null;
+                        writeOverlay((prev) =>
+                            prev
+                                ? {
+                                      ...prev,
+                                      status: "error",
+                                      error: message,
+                                      text: prev.text || `⚠️ ${message}`,
+                                  }
+                                : prev,
+                        );
+                    }
+                });
+        },
+        [
+            activeThreadId,
+            onThreadCreated,
+            queryClient,
+            threadError,
+            threadLoading,
+            typing,
+            writeOverlay,
+        ],
+    );
+
+    /** Clear the optimistic overlay and detach the UI stream when the user
+     *  starts a new chat (the server still finishes and saves the thread). */
+    const newChat = useCallback(() => {
+        const controller = streamingControllerRef.current;
+        const owner = streamOwnerRef.current ?? overlayRef.current?.threadId ?? null;
+        if (controller) {
+            controller.abort();
+            streamingControllerRef.current = null;
+            if (owner) {
+                void queryClient.invalidateQueries({ queryKey: ["coach", "thread", owner] });
+            }
+            void queryClient.invalidateQueries({ queryKey: ["coach", "threads"] });
+        }
+        streamOwnerRef.current = null;
+        overlayRef.current = null;
+        setOverlay(null);
+    }, [queryClient]);
 
     return {
         messages,

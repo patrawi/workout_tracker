@@ -6,6 +6,7 @@ import {
     SHEET_BACKDROP_CLASS,
     SHEET_CLOSE_BTN_CLASS,
 } from "@/lib/sheet-styles";
+import { useLiveStatusAnnouncement } from "@/hooks/useLiveStatusAnnouncement";
 import type { CoachThreadSummary } from "@/features/coach/coach.types";
 
 interface ChatHistoryDrawerProps {
@@ -47,7 +48,6 @@ export function ChatHistoryDrawer({
     const previousFocusRef = useRef<HTMLElement | null>(null);
     const openRef = useRef(open);
     const statusRef = useRef<HTMLParagraphElement>(null);
-    const lastStatusMessageRef = useRef("");
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -90,21 +90,8 @@ export function ChatHistoryDrawer({
         };
     }, [onClose]);
 
-    // Persistent live region outside the skeleton container. Updating the
-    // text directly keeps the region mounted; repeating a message appends a
-    // no-break space so VoiceOver announces it again.
-    useEffect(() => {
-        const status = statusRef.current;
-        if (!status) return;
-        if (loading) {
-            let message = "Loading chat history";
-            if (message === lastStatusMessageRef.current) message += "\u00A0";
-            lastStatusMessageRef.current = message;
-            status.textContent = message;
-        } else {
-            status.textContent = "";
-        }
-    }, [loading]);
+    // Persistent live region outside the skeleton container.
+    useLiveStatusAnnouncement(statusRef, loading, "Loading chat history");
 
     const handleDialogClick = (event: React.MouseEvent<HTMLDialogElement>) => {
         const sheet = sheetRef.current;

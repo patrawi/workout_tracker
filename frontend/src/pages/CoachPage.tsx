@@ -21,6 +21,7 @@ import { KnowledgeDrawer } from "@/features/coach/components/KnowledgeDrawer";
 import { PlanView } from "@/features/coach/components/PlanView";
 import { KnowledgeEditorDrawer } from "@/features/coach/components/KnowledgeEditorDrawer";
 import { ChatHistoryDrawer } from "@/features/coach/components/ChatHistoryDrawer";
+import { useLiveStatusAnnouncement } from "@/hooks/useLiveStatusAnnouncement";
 import { KB_CATEGORIES, KB_ARTICLES } from "@/features/coach/data/knowledge";
 
 type CoachTab = "chat" | "plan";
@@ -82,7 +83,6 @@ export default function CoachPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const initialMessageSentRef = useRef(false);
   const chatStatusRef = useRef<HTMLParagraphElement>(null);
-  const lastChatStatusMessageRef = useRef("");
   const hasConversation = Boolean(activeThreadId) || messages.length > 0;
 
   const showThreadSkeleton = Boolean(activeThreadId) && threadLoading && !threadError;
@@ -143,18 +143,7 @@ export default function CoachPage() {
     !last.prescription;
 
   // Persistent live region outside the chat skeleton (see skeleton guide).
-  useEffect(() => {
-    const status = chatStatusRef.current;
-    if (!status) return;
-    if (showThreadSkeleton) {
-      let message = "Loading chat";
-      if (message === lastChatStatusMessageRef.current) message += "\u00A0";
-      lastChatStatusMessageRef.current = message;
-      status.textContent = message;
-    } else {
-      status.textContent = "";
-    }
-  }, [showThreadSkeleton]);
+  useLiveStatusAnnouncement(chatStatusRef, showThreadSkeleton, "Loading chat");
 
   // Auto-follow the stream only when the user is already near the bottom.
   // Otherwise every streamed token would yank the viewport down and fight a
@@ -227,6 +216,9 @@ export default function CoachPage() {
                 minmax(auto,1fr), so a wide Markdown table inside a bubble would
                 otherwise blow the whole page past the viewport on mobile. */}
             <div className="max-w-4xl mx-auto px-4 sm:px-6 min-w-0">
+              {/* Persistent live region stays mounted across welcome ↔ thread. */}
+              <p ref={chatStatusRef} className="visually-hidden" role="status" />
+
               {!hasConversation ? (
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-5 pt-2 min-w-0">
                   <div className="flex items-start justify-between gap-3 min-w-0">
@@ -343,9 +335,6 @@ export default function CoachPage() {
                       New chat
                     </button>
                   </div>
-
-                  {/* Persistent live region outside the skeleton container. */}
-                  <p ref={chatStatusRef} className="visually-hidden" role="status" />
 
                   {threadError ? (
                     <div

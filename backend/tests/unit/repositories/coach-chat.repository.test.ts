@@ -202,12 +202,14 @@ describe("createCoachChatRepository", () => {
             repo.startTurn({ userId: 2, threadId: "thread-1", title: "x", userText: "hi" }),
         ).rejects.toBeInstanceOf(NotFoundError);
         expect(db.insert).not.toHaveBeenCalled();
-        expect(hasScopedUserId(methodArgs(callsFor(db, "select")[0]!, "where")?.[0], 2)).toBe(true);
+        const lockCalls = callsFor(db, "select")[0]!;
+        expect(hasScopedUserId(methodArgs(lockCalls, "where")?.[0], 2)).toBe(true);
+        expect(methodArgs(lockCalls, "for")?.[0]).toBe("update");
     });
 
-    test("startTurn rejects a concurrent streaming turn in the same thread", async () => {
+    test("startTurn locks the thread row and rejects a concurrent streaming turn", async () => {
         const db = createMockDb({
-            select: [() => [{ ...nowRow, message_count: "2" }], () => [{ id: 99 }]],
+            select: [() => [nowRow], () => [{ id: 99 }]],
         });
         const repo = createCoachChatRepository(db);
 
@@ -215,13 +217,17 @@ describe("createCoachChatRepository", () => {
             repo.startTurn({ userId: 1, threadId: "thread-1", title: "x", userText: "hi" }),
         ).rejects.toBeInstanceOf(ConflictError);
         expect(db.insert).not.toHaveBeenCalled();
+        const lockCalls = callsFor(db, "select")[0]!;
+        expect(hasScopedUserId(methodArgs(lockCalls, "where")?.[0], 1)).toBe(true);
+        expect(methodArgs(lockCalls, "for")?.[0]).toBe("update");
     });
 
     test("startTurn continues an owned thread and appends user + assistant rows", async () => {
         const db = createMockDb({
             select: [
-                () => [{ ...nowRow, message_count: "2" }],
+                () => [nowRow],
                 () => [],
+                () => [{ count: "2" }],
                 () => [{ id: 4, role: "coach", text: "previous" }, { id: 3, role: "user", text: "hi" }],
             ],
             insert: [
@@ -242,6 +248,8 @@ describe("createCoachChatRepository", () => {
             { role: "user", text: "hi" },
             { role: "coach", text: "previous" },
         ]);
+        const lockCalls = callsFor(db, "select")[0]!;
+        expect(methodArgs(lockCalls, "for")?.[0]).toBe("update");
     });
 
     test("completeAssistantMessage updates message scoped to thread and bumps thread", async () => {

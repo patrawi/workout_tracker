@@ -14,13 +14,15 @@ import { createChildLogger } from "../lib/logger";
 import { getLocalDateString } from "../lib/date";
 import type { createCoachPlanRepository, CoachPlanRow, CoachPlanInput } from "../repositories/coach-plan.repository";
 import type { createCoachKnowledgeRepository, CoachKnowledgeRow } from "../repositories/coach-knowledge.repository";
-import type {
-  CoachChatRepository,
-  CoachMessageRow,
-  CoachThreadSummary,
-  ImportMessageInput,
-  ImportSessionInput,
+import {
+  titleFromText,
+  type CoachChatRepository,
+  type CoachMessageRow,
+  type CoachThreadSummary,
+  type ImportMessageInput,
+  type ImportSessionInput,
 } from "../repositories/coach-chat.repository";
+export { titleFromText };
 import type { createWorkoutRepository } from "../repositories/workout.repository";
 import type { GymAvailabilityDeps } from "../exercises/gym-availability";
 import { COACH_CONTEXT_DAYS, COACH_NUTRITION_DAYS, DEEPSEEK_COACH_MODEL } from "../constants";
@@ -90,23 +92,9 @@ export interface CoachServiceDeps {
 
 const round = (n: number) => Math.round(n);
 
-const TITLE_MAX_CHARS = 60;
 const MAX_MESSAGE_CHARS = 10_000;
 const MAX_IMPORT_SESSIONS = 50;
 const MAX_IMPORT_MESSAGES_PER_SESSION = 100;
-
-/** Chat title = first non-empty line, trimmed to 60 chars with an ellipsis. */
-export function titleFromText(text: string): string {
-  const firstLine =
-    (typeof text === "string" ? text : "")
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find((line) => line.length > 0) ?? "";
-  if (!firstLine) return "New chat";
-  return firstLine.length > TITLE_MAX_CHARS
-    ? firstLine.slice(0, TITLE_MAX_CHARS - 1) + "…"
-    : firstLine;
-}
 
 function sanitizeImportSession(session: unknown): ImportSessionInput | null {
   if (!session || typeof session !== "object") return null;

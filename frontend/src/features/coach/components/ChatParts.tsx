@@ -181,6 +181,7 @@ export function ChatInput({ onSend, disabled }: { onSend: (text: string) => void
     const ref = useRef<HTMLTextAreaElement>(null);
 
     const submit = () => {
+        if (disabled) return;
         if (!value.trim()) return;
         onSend(value);
         setValue("");

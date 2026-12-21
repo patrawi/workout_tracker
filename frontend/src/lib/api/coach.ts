@@ -27,6 +27,49 @@ async function readErrorMessage(res: Response): Promise<string> {
     return fallback;
 }
 
+/** Shared SSE parser for both the legacy chat stream and thread streams. */
+async function consumeCoachStream(
+    res: Response,
+    onEvent: (evt: CoachStreamEvent) => void,
+): Promise<void> {
+    if (!res.body) throw new Error(`Stream failed: ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const frames = buffer.split("\n\n");
+            buffer = frames.pop() ?? "";
+            for (const frame of frames) {
+                const line = frame.trim();
+                if (!line.startsWith("data:")) continue;
+                const evt = JSON.parse(line.slice(5).trim());
+                if (evt.error) throw new Error(evt.error);
+                if (evt.done) return;
+                if (evt.type === "thread" && evt.thread) {
+                    onEvent({
+                        type: "thread",
+                        thread: evt.thread,
+                        user_message_id: evt.user_message_id,
+                        assistant_message_id: evt.assistant_message_id,
+                    });
+                } else if (evt.type === "plan_proposal" && evt.proposal) {
+                    onEvent({ type: "plan_proposal", proposal: evt.proposal });
+                } else if (evt.type === "session_prescription" && evt.prescription) {
+                    onEvent({ type: "session_prescription", prescription: evt.prescription });
+                } else if ((evt.type === "reasoning" || evt.type === "content") && evt.text) {
+                    onEvent({ type: evt.type, text: evt.text });
+                }
+            }
+        }
+    } finally {
+        reader.releaseLock();
+    }
+}
+
 export const coachApi = {
     chat: (messages: CoachMessage[]) =>
         api.post<{ reply: string; reasoning?: string; proposal?: { day_type: string; exercises: PlanExercise[] }; prescription?: SessionPrescription }>("/coach/chat", { messages }),
@@ -73,32 +116,8 @@ export const coachApi = {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ messages }),
         });
-        if (!res.ok || !res.body) throw new Error(`Stream failed: ${res.status}`);
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const frames = buffer.split("\n\n");
-            buffer = frames.pop() ?? "";
-            for (const frame of frames) {
-                const line = frame.trim();
-                if (!line.startsWith("data:")) continue;
-                const evt = JSON.parse(line.slice(5).trim());
-                if (evt.error) throw new Error(evt.error);
-                if (evt.done) return;
-                if (evt.type === "plan_proposal" && evt.proposal) {
-                    onEvent({ type: "plan_proposal", proposal: evt.proposal });
-                } else if (evt.type === "session_prescription" && evt.prescription) {
-                    onEvent({ type: "session_prescription", prescription: evt.prescription });
-                } else if (evt.type && evt.text) {
-                    onEvent({ type: evt.type, text: evt.text } as CoachStreamEvent);
-                }
-            }
-        }
+        if (!res.ok) throw new Error(`Stream failed: ${res.status}`);
+        await consumeCoachStream(res, onEvent);
     },
 
     sendThreadMessageStream: async (
@@ -114,42 +133,6 @@ export const coachApi = {
             signal,
         });
         if (!res.ok) throw new Error(await readErrorMessage(res));
-        if (!res.body) throw new Error(`Stream failed: ${res.status}`);
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        try {
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const frames = buffer.split("\n\n");
-                buffer = frames.pop() ?? "";
-                for (const frame of frames) {
-                    const line = frame.trim();
-                    if (!line.startsWith("data:")) continue;
-                    const evt = JSON.parse(line.slice(5).trim());
-                    if (evt.error) throw new Error(evt.error);
-                    if (evt.done) return;
-                    if (evt.type === "thread" && evt.thread) {
-                        onEvent({
-                            type: "thread",
-                            thread: evt.thread,
-                            user_message_id: evt.user_message_id,
-                            assistant_message_id: evt.assistant_message_id,
-                        });
-                    } else if (evt.type === "plan_proposal" && evt.proposal) {
-                        onEvent({ type: "plan_proposal", proposal: evt.proposal });
-                    } else if (evt.type === "session_prescription" && evt.prescription) {
-                        onEvent({ type: "session_prescription", prescription: evt.prescription });
-                    } else if (evt.type && evt.text) {
-                        onEvent({ type: evt.type, text: evt.text } as CoachStreamEvent);
-                    }
-                }
-            }
-        } finally {
-            reader.releaseLock();
-        }
+        await consumeCoachStream(res, onEvent);
     },
 };

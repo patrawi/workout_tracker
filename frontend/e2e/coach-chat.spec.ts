@@ -1,26 +1,94 @@
-import { test, expect } from "./fixtures";
+import { test, expect, ok } from "./fixtures";
 import type { Route } from "@playwright/test";
 
-// Coach chat streams its reply over SSE (POST /api/coach/chat/stream). We mock the
-// stream by fulfilling with a body of `data: {...}\n\n` frames — the frontend reads
-// the body, splits on \n\n, parses each frame's {type,text}, and appends content.
-// Asserts the streamed assistant reply renders.
+// Coach chat now streams over the persisted-thread endpoint
+// (POST /api/coach/threads/stream) and loads threads from Postgres via
+// GET /api/coach/threads and GET /api/coach/threads/:id. The mock SSE body
+// mirrors the server's frames: { type: "thread" } first, then content chunks,
+// then { done: true }.
 
-// Build an SSE body from content chunks (mirrors the server's frame format).
-function sseBody(chunks: string[]): string {
-  const frames = chunks.map((text) => `data: ${JSON.stringify({ type: "content", text })}`);
-  frames.push(`data: ${JSON.stringify({ type: "content", text: "", done: true })}`);
-  return frames.join("\n\n") + "\n\n";
+const THREAD_ID = "11111111-1111-4111-8111-111111111111";
+const NOW = "2026-01-01T00:00:00.000Z";
+
+const threadSummary = {
+  id: THREAD_ID,
+  title: "Should I add weight?",
+  message_count: 2,
+  created_at: NOW,
+  updated_at: NOW,
+};
+
+const threadDetail = {
+  thread: threadSummary,
+  messages: [
+    { id: 1, role: "user", text: "Should I add weight?", status: "complete", created_at: NOW },
+    {
+      id: 2,
+      role: "coach",
+      text: "Add 2.5kg next session.",
+      status: "complete",
+      created_at: NOW,
+    },
+  ],
+};
+
+function sseBody(frames: unknown[]): string {
+  return frames.map((frame) => `data: ${JSON.stringify(frame)}`).join("\n\n") + "\n\n";
 }
 
-test("coach chat renders the streamed reply", async ({ authedPage: page }) => {
-  await page.route("**/api/coach/chat/stream", (route: Route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "text/event-stream",
-      body: sseBody(["Add ", "2.5kg ", "next session."]),
-    }),
-  );
+test("coach chat renders the streamed reply and updates the thread URL", async ({
+  authedPage: page,
+}) => {
+  await page.route("**/api/coach/threads**", (route: Route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+
+    if (method === "POST" && url.pathname === "/api/coach/threads/stream") {
+      return route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: sseBody([
+          {
+            type: "thread",
+            thread: threadSummary,
+            user_message_id: 1,
+            assistant_message_id: 2,
+          },
+          { type: "content", text: "Add " },
+          { type: "content", text: "2.5kg " },
+          { type: "content", text: "next session." },
+          { done: true },
+        ]),
+      });
+    }
+
+    if (method === "GET" && url.pathname === "/api/coach/threads") {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(ok({ threads: [threadSummary], hasMore: false })),
+      });
+    }
+
+    if (method === "GET" && url.pathname === `/api/coach/threads/${THREAD_ID}`) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(ok(threadDetail)),
+      });
+    }
+
+    if (method === "POST" && url.pathname === "/api/coach/threads/import") {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(ok({ imported: 0 })),
+      });
+    }
+
+    return route.continue();
+  });
 
   await page.goto("/coach");
 
@@ -28,6 +96,7 @@ test("coach chat renders the streamed reply", async ({ authedPage: page }) => {
   await page.getByPlaceholder(/Ask your coach/).fill("Should I add weight?");
   await page.getByRole("button", { name: "Send message" }).click();
 
-  // The assembled streamed reply appears in the conversation.
+  // The thread event updates the URL immediately; the streamed reply renders.
+  await expect(page).toHaveURL(new RegExp(`/coach\\?chat=${THREAD_ID}`));
   await expect(page.getByText("Add 2.5kg next session.")).toBeVisible();
 });

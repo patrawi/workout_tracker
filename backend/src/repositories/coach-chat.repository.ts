@@ -77,7 +77,8 @@ function normalizeOffset(offset: number | undefined): number {
     return Math.max(0, Math.trunc(offset));
 }
 
-function titleFromText(text: string): string {
+/** Chat title = first non-empty line, trimmed to 60 chars with an ellipsis. */
+export function titleFromText(text: string): string {
     const line =
         (typeof text === "string" ? text : "")
             .split(/\r?\n/)
@@ -214,29 +215,24 @@ export function createCoachChatRepository(dbInstance: PostgresJsDatabase) {
                 let threadSummary: CoachThreadSummary;
 
                 if (params.threadId) {
+                    // Lock the parent thread row first so concurrent requests
+                    // serialize here under READ COMMITTED and cannot both pass
+                    // the active-streaming check below.
                     const [existing] = await tx
                         .select({
                             id: coachThreads.id,
                             title: coachThreads.title,
                             created_at: coachThreads.created_at,
                             updated_at: coachThreads.updated_at,
-                            message_count: sql<number>`count(${coachMessages.id})`,
                         })
                         .from(coachThreads)
-                        .leftJoin(coachMessages, eq(coachMessages.thread_id, coachThreads.id))
                         .where(
                             and(
                                 eq(coachThreads.id, params.threadId),
                                 eq(coachThreads.user_id, params.userId),
                             ),
                         )
-                        .groupBy(
-                            coachThreads.id,
-                            coachThreads.title,
-                            coachThreads.created_at,
-                            coachThreads.updated_at,
-                        )
-                        .limit(1);
+                        .for("update");
 
                     if (!existing) {
                         throw new NotFoundError("Chat thread");
@@ -260,8 +256,13 @@ export function createCoachChatRepository(dbInstance: PostgresJsDatabase) {
                         throw new ConflictError("A response is already being generated for this chat");
                     }
 
+                    const [countRow] = await tx
+                        .select({ count: sql<number>`count(${coachMessages.id})` })
+                        .from(coachMessages)
+                        .where(eq(coachMessages.thread_id, params.threadId));
+                    const existingCount = Number(countRow?.count ?? 0);
+
                     threadId = existing.id;
-                    const existingCount = Number(existing.message_count ?? 0);
                     threadSummary = {
                         id: existing.id,
                         title: existing.title,
