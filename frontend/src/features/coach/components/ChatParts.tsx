@@ -13,7 +13,7 @@ export function CoachAvatar({ size = 34 }: { size?: number }) {
             className="flex-none grid place-items-center rounded-xl text-[var(--primary-foreground)]"
             style={{ width: size, height: size, background: "linear-gradient(150deg,oklch(0.78 0.16 162),oklch(0.5 0.11 160))" }}
         >
-            <Sparkles className="w-[18px] h-[18px]" />
+            <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
         </div>
     );
 }
@@ -105,7 +105,7 @@ function PlanProposalCard({ proposal }: { proposal: PlanProposal }) {
                             : "bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-70"
                     }`}
                 >
-                    {state === "saved" ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+                    {state === "saved" ? <Check className="w-4 h-4" aria-hidden="true" /> : <Save className="w-4 h-4" aria-hidden="true" />}
                     {state === "saving" ? "Saving" : state === "saved" ? "Saved" : "Save Plan"}
                 </button>
             </div>
@@ -135,7 +135,7 @@ function SessionPrescriptionCard({ prescription }: { prescription: SessionPrescr
                     <div className="text-xs text-[var(--muted-foreground)]">One-off session · does not replace saved plans</div>
                 </div>
                 <span className="flex-none inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold bg-[oklch(0.68_0.14_230)]/16 text-[oklch(0.72_0.15_230)]">
-                    <Dumbbell className="w-4 h-4" />
+                    <Dumbbell className="w-4 h-4" aria-hidden="true" />
                     Use Today
                 </span>
             </div>
@@ -181,6 +181,7 @@ export function ChatInput({ onSend, disabled }: { onSend: (text: string) => void
     const ref = useRef<HTMLTextAreaElement>(null);
 
     const submit = () => {
+        if (disabled) return;
         if (!value.trim()) return;
         onSend(value);
         setValue("");
@@ -226,13 +227,13 @@ export function ChatInput({ onSend, disabled }: { onSend: (text: string) => void
                     onClick={submit}
                     disabled={!canSend}
                     aria-label="Send message"
-                    className={`flex-none grid place-items-center w-11 h-11 rounded-xl transition-all ${
+                    className={`flex-none grid place-items-center min-w-11 min-h-11 w-11 h-11 rounded-xl transition-all ${
                         canSend
                             ? "bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer"
                             : "bg-white/5 text-[var(--muted-foreground)] cursor-default"
                     }`}
                 >
-                    <Send className="w-5 h-5" />
+                    <Send className="w-5 h-5" aria-hidden="true" />
                 </button>
             </div>
             <p className="text-center text-xs text-[var(--muted-foreground)] mt-2.5">

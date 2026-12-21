@@ -13,6 +13,7 @@ import { createGymsRepository } from "./repositories/gyms.repository";
 import { createFoodCatalogRepository } from "./repositories/food-catalog.repository";
 import { createCoachPlanRepository } from "./repositories/coach-plan.repository";
 import { createCoachKnowledgeRepository } from "./repositories/coach-knowledge.repository";
+import { createCoachChatRepository } from "./repositories/coach-chat.repository";
 import { createNutritionEstimationRepository } from "./repositories/nutrition-estimation.repository";
 import { createExerciseCatalogRepository, createExerciseMatcherRepository, createGymLookup } from "./repositories/exercise-catalog.repository";
 import { createExerciseMatcher } from "./exercises/exercise-matcher";
@@ -84,6 +85,7 @@ export function createAppContext(
   const foodCatalogRepo = createFoodCatalogRepository(db);
   const coachPlanRepo = createCoachPlanRepository(db);
   const coachKnowledgeRepo = createCoachKnowledgeRepository(db);
+  const coachChatRepo = createCoachChatRepository(db);
   const nutritionEstimationRepo = createNutritionEstimationRepository(db);
 
   // Create AI service
@@ -158,6 +160,7 @@ export function createAppContext(
     profileService,
     coachPlanRepo,
     coachKnowledgeRepo,
+    coachChatRepo,
     workoutRepo,
     gymEquipment: gymEquipmentDeps,
   });

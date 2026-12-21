@@ -2,6 +2,18 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Modal scroll containment (modern-web-guidance: prevent-page-scroll-under-modal-dialog).
+   `dialog::backdrop` must be a non-scrollable scroll container for
+   `overscroll-behavior` to trap backdrop/touch gestures. Never lock <html>/<body>. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 :root {
   --radius: 0.75rem;
   --background: oklch(0.15 0.01 260);
@@ -331,6 +343,43 @@
     background-size: 200% 100%;
     animation: shimmer 1.5s infinite;
     border-radius: 8px;
+  }
+
+  .coach-skeleton[aria-busy="true"] {
+    --skeleton-tone: color-mix(in oklab, var(--card) 82%, var(--foreground));
+    --skeleton-highlight: color-mix(in oklab, var(--card) 68%, var(--foreground));
+  }
+
+  .coach-skeleton[aria-busy="true"] .coach-skeleton-block {
+    background-color: var(--skeleton-tone);
+    color: transparent;
+    user-select: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .coach-skeleton[aria-busy="true"] .coach-skeleton-block {
+      background-image: linear-gradient(
+        110deg,
+        transparent 25%,
+        var(--skeleton-highlight) 50%,
+        transparent 75%
+      );
+      background-size: 200% 100%;
+      background-attachment: fixed;
+      animation: shimmer 1.8s linear infinite;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .coach-skeleton[aria-busy="true"] {
+      --skeleton-tone: GrayText;
+      --skeleton-highlight: GrayText;
+    }
+
+    /* Only the placeholder shapes opt out — the container keeps its own borders. */
+    .coach-skeleton[aria-busy="true"] .coach-skeleton-block {
+      forced-color-adjust: none;
+    }
   }
 
   .heatmap-cell {
