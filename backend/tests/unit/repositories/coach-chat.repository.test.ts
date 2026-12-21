@@ -300,10 +300,25 @@ describe("createCoachChatRepository", () => {
         const created = await repo.importThreads(3, [
             {
                 title: "Imported",
-                updatedAt: "2025-05-02T10:00:00.000Z",
+                createdAt: new Date("2025-05-02T10:00:00.000Z"),
+                updatedAt: new Date("2025-05-02T10:00:00.000Z"),
                 messages: [
-                    { role: "user", text: "first" },
-                    { role: "coach", text: "second" },
+                    {
+                        role: "user",
+                        text: "first",
+                        reasoning: null,
+                        proposal: null,
+                        prescription: null,
+                        createdAt: null,
+                    },
+                    {
+                        role: "coach",
+                        text: "second",
+                        reasoning: null,
+                        proposal: null,
+                        prescription: null,
+                        createdAt: null,
+                    },
                 ],
             },
         ]);

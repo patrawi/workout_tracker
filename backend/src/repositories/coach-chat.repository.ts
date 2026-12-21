@@ -25,20 +25,20 @@ export type CoachMessageRow = {
     created_at: string;
 };
 
-export interface ImportMessageInput {
-    role: "user" | "coach" | string;
-    text?: string;
-    reasoning?: string | null;
-    proposal?: CoachPlanProposal | null;
-    prescription?: CoachSessionPrescription | null;
-    created_at?: string | number;
+export interface NormalizedImportMessage {
+    role: "user" | "coach";
+    text: string;
+    reasoning: string | null;
+    proposal: CoachPlanProposal | null;
+    prescription: CoachSessionPrescription | null;
+    createdAt: Date | null;
 }
 
-export interface ImportSessionInput {
-    title?: string;
-    createdAt?: string | number;
-    updatedAt?: string | number;
-    messages: ImportMessageInput[];
+export interface NormalizedImportSession {
+    title: string;
+    createdAt: Date;
+    updatedAt: Date;
+    messages: NormalizedImportMessage[];
 }
 
 export interface StartTurnParams {
@@ -91,18 +91,6 @@ export function titleFromText(text: string): string {
 function sanitizeTitle(title: string | undefined, fallbackSource: string): string {
     const clean = typeof title === "string" ? title.trim() : "";
     return titleFromText(clean || fallbackSource);
-}
-
-function parseValidTimestamp(value: unknown): string | null {
-    if (typeof value === "number" && Number.isFinite(value)) {
-        const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? null : date.toISOString();
-    }
-    if (typeof value === "string" && value.trim() !== "") {
-        const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? null : date.toISOString();
-    }
-    return null;
 }
 
 function toMessageRow(
@@ -420,22 +408,16 @@ export function createCoachChatRepository(dbInstance: PostgresJsDatabase) {
 
         async importThreads(
             userId: number,
-            sessions: ImportSessionInput[],
+            sessions: NormalizedImportSession[],
         ): Promise<CoachThreadSummary[]> {
             const created: CoachThreadSummary[] = [];
 
             await dbInstance.transaction(async (tx) => {
                 for (const session of sessions) {
-                    const messages = Array.isArray(session.messages) ? session.messages : [];
                     const id = crypto.randomUUID();
-                    const nowIso = new Date().toISOString();
-                    const firstUserLine =
-                        messages.find(
-                            (m) => m.role === "user" && typeof m.text === "string" && m.text.trim() !== "",
-                        )?.text ?? "";
-                    const title = sanitizeTitle(session.title, firstUserLine);
-                    const updatedAt = parseValidTimestamp(session.updatedAt) ?? nowIso;
-                    const createdAt = parseValidTimestamp(session.createdAt) ?? updatedAt;
+                    const title = titleFromText(session.title);
+                    const createdAt = session.createdAt.toISOString();
+                    const updatedAt = session.updatedAt.toISOString();
 
                     const [threadRow] = await tx
                         .insert(coachThreads)
@@ -448,17 +430,16 @@ export function createCoachChatRepository(dbInstance: PostgresJsDatabase) {
                         })
                         .returning();
 
-                    if (messages.length > 0) {
-                        const rows = messages.map((message) => ({
+                    if (session.messages.length > 0) {
+                        const rows = session.messages.map((message) => ({
                             thread_id: id,
-                            role: message.role === "user" ? ("user" as const) : ("coach" as const),
-                            text: typeof message.text === "string" ? message.text : "",
-                            reasoning:
-                                typeof message.reasoning === "string" ? message.reasoning : null,
-                            proposal: message.proposal ?? null,
-                            prescription: message.prescription ?? null,
+                            role: message.role,
+                            text: message.text,
+                            reasoning: message.reasoning,
+                            proposal: message.proposal,
+                            prescription: message.prescription,
                             status: "complete" as const,
-                            created_at: parseValidTimestamp(message.created_at) ?? updatedAt,
+                            created_at: (message.createdAt ?? session.updatedAt).toISOString(),
                         }));
                         await tx.insert(coachMessages).values(rows);
                     }
@@ -466,7 +447,7 @@ export function createCoachChatRepository(dbInstance: PostgresJsDatabase) {
                     created.push({
                         id,
                         title,
-                        message_count: messages.length,
+                        message_count: session.messages.length,
                         created_at: threadRow?.created_at ?? createdAt,
                         updated_at: threadRow?.updated_at ?? updatedAt,
                     });

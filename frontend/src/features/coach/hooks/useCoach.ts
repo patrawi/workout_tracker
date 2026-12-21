@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { coachApi } from "@/lib/api/coach";
 import { clearLegacyLocalHistory, collectLegacyLocalSessions } from "../coachHistory";
 import type {
     CoachMessage,
     CoachThreadDetail,
     CoachThreadListResponse,
+    CoachThreadSummary,
     PlanProposal,
     SessionPrescription,
 } from "../coach.types";
@@ -102,12 +103,25 @@ function overlayToMessages(overlay: StreamingOverlay): CoachMessage[] {
     ];
 }
 
+/** Flatten paginated history, deduplicating by id while preserving order. */
+function flattenThreadPages(pages: CoachThreadListResponse[]): CoachThreadSummary[] {
+    const seen = new Set<string>();
+    const threads: CoachThreadSummary[] = [];
+    for (const page of pages) {
+        for (const thread of page.threads) {
+            if (seen.has(thread.id)) continue;
+            seen.add(thread.id);
+            threads.push(thread);
+        }
+    }
+    return threads;
+}
+
 export function useCoach(
     activeThreadId: string | null,
     onThreadCreated: (id: string) => void,
 ) {
     const queryClient = useQueryClient();
-    const [limit, setLimit] = useState(PAGE_SIZE);
     const [overlay, setOverlay] = useState<StreamingOverlay | null>(null);
     const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
     const overlayRef = useRef<StreamingOverlay | null>(null);
@@ -133,17 +147,21 @@ export function useCoach(
         });
     }, []);
 
-    const threadsQuery = useQuery({
-        queryKey: ["coach", "threads", limit],
-        queryFn: async () => {
-            const res = await coachApi.listThreads(limit, 0);
+    const threadsQuery = useInfiniteQuery({
+        queryKey: ["coach", "threads"],
+        queryFn: async ({ pageParam }) => {
+            const res = await coachApi.listThreads(PAGE_SIZE, pageParam);
             if (!res.success || !res.data) {
                 throw new Error(res.error || "Failed to load chat history");
             }
             return res.data;
         },
+        initialPageParam: 0,
+        getNextPageParam: (lastPage, allPages) =>
+            lastPage.hasMore
+                ? allPages.reduce((sum, page) => sum + page.threads.length, 0)
+                : undefined,
         refetchOnMount: "always",
-        placeholderData: (previousData: CoachThreadListResponse | undefined) => previousData,
     });
 
     const activeThreadQuery = useQuery({
@@ -161,6 +179,14 @@ export function useCoach(
         staleTime: 0,
         retry: false,
         refetchInterval: (query) => {
+            // This tab owns the live SSE stream for the active thread; polling is
+            // only for recovering a server-side generation without a local stream.
+            if (
+                streamingControllerRef.current !== null &&
+                streamOwnerRef.current === activeThreadId
+            ) {
+                return false;
+            }
             const data = query.state.data as CoachThreadDetail | undefined;
             const last = data?.messages?.at(-1);
             if (!last || last.role !== "coach" || last.status !== "streaming") {
@@ -231,10 +257,10 @@ export function useCoach(
         [],
     );
 
+    const { hasNextPage, isFetchingNextPage, fetchNextPage } = threadsQuery;
     const loadMore = useCallback(() => {
-        if (!threadsQuery.data?.hasMore || threadsQuery.isFetching) return;
-        setLimit((current) => current + PAGE_SIZE);
-    }, [threadsQuery.data?.hasMore, threadsQuery.isFetching]);
+        if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
     const deleteMutation = useMutation({
         mutationFn: async (id: string) => {
@@ -303,6 +329,26 @@ export function useCoach(
                 ? activeThreadQuery.error.message
                 : "Chat thread not found"
             : null;
+
+    const finishAndSyncTurn = useCallback(
+        async (controller: AbortController) => {
+            if (streamingControllerRef.current !== controller) return;
+            const threadId = streamOwnerRef.current;
+            if (threadId) {
+                await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ["coach", "thread", threadId] }),
+                    queryClient.invalidateQueries({ queryKey: ["coach", "threads"] }),
+                ]);
+            } else {
+                await queryClient.invalidateQueries({ queryKey: ["coach", "threads"] });
+            }
+            if (streamingControllerRef.current !== controller) return;
+            streamingControllerRef.current = null;
+            streamOwnerRef.current = null;
+            writeOverlay(() => null);
+        },
+        [queryClient, writeOverlay],
+    );
 
     const send = useCallback(
         (rawText: string) => {
@@ -391,21 +437,7 @@ export function useCoach(
                     ) {
                         return;
                     }
-                    const threadId = streamOwnerRef.current;
-                    if (threadId) {
-                        await Promise.all([
-                            queryClient.invalidateQueries({
-                                queryKey: ["coach", "thread", threadId],
-                            }),
-                            queryClient.invalidateQueries({ queryKey: ["coach", "threads"] }),
-                        ]);
-                    } else {
-                        await queryClient.invalidateQueries({ queryKey: ["coach", "threads"] });
-                    }
-                    if (streamingControllerRef.current !== controller) return;
-                    streamingControllerRef.current = null;
-                    streamOwnerRef.current = null;
-                    writeOverlay(() => null);
+                    await finishAndSyncTurn(controller);
                 })
                 .catch(async (error: unknown) => {
                     if (
@@ -419,21 +451,7 @@ export function useCoach(
                     if (turnCreated) {
                         // The server created the turn and persisted the error
                         // reply in Postgres; sync from cache, then clear overlay.
-                        const threadId = streamOwnerRef.current;
-                        if (threadId) {
-                            await Promise.all([
-                                queryClient.invalidateQueries({
-                                    queryKey: ["coach", "thread", threadId],
-                                }),
-                                queryClient.invalidateQueries({ queryKey: ["coach", "threads"] }),
-                            ]);
-                        } else {
-                            await queryClient.invalidateQueries({ queryKey: ["coach", "threads"] });
-                        }
-                        if (streamingControllerRef.current !== controller) return;
-                        streamingControllerRef.current = null;
-                        streamOwnerRef.current = null;
-                        writeOverlay(() => null);
+                        await finishAndSyncTurn(controller);
                     } else {
                         // Failed before a turn was created (400/409/502/network):
                         // keep the error visible inline so the user can retry or
@@ -455,6 +473,7 @@ export function useCoach(
         },
         [
             activeThreadId,
+            finishAndSyncTurn,
             onThreadCreated,
             queryClient,
             threadError,
@@ -482,14 +501,17 @@ export function useCoach(
         setOverlay(null);
     }, [queryClient]);
 
+    const threads = flattenThreadPages(threadsQuery.data?.pages ?? []);
+
     return {
         messages,
         send,
         newChat,
         typing,
-        threads: threadsQuery.data?.threads ?? [],
+        threads,
         threadsLoading: threadsQuery.isLoading,
-        hasMore: threadsQuery.data?.hasMore ?? false,
+        hasMore: Boolean(threadsQuery.hasNextPage),
+        loadingMore: threadsQuery.isFetchingNextPage,
         loadMore,
         deleteThread,
         deletingIds,

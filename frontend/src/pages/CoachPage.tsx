@@ -116,19 +116,9 @@ export default function CoachPage() {
   const handleDeleteThread = useCallback(
     (id: string) => {
       deleteThread(id);
-      if (id === activeThreadId) {
-        newChat();
-        setSearchParams(
-          (prev) => {
-            const next = new URLSearchParams(prev);
-            next.delete("chat");
-            return next;
-          },
-          { replace: true },
-        );
-      }
+      if (id === activeThreadId) handleNewChat();
     },
-    [activeThreadId, deleteThread, newChat, setSearchParams],
+    [activeThreadId, deleteThread, handleNewChat],
   );
 
   // While streaming, the last coach bubble is empty until the first token —

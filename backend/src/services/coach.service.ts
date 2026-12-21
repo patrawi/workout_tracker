@@ -19,8 +19,8 @@ import {
   type CoachChatRepository,
   type CoachMessageRow,
   type CoachThreadSummary,
-  type ImportMessageInput,
-  type ImportSessionInput,
+  type NormalizedImportMessage,
+  type NormalizedImportSession,
 } from "../repositories/coach-chat.repository";
 export { titleFromText };
 import type { createWorkoutRepository } from "../repositories/workout.repository";
@@ -96,7 +96,19 @@ const MAX_MESSAGE_CHARS = 10_000;
 const MAX_IMPORT_SESSIONS = 50;
 const MAX_IMPORT_MESSAGES_PER_SESSION = 100;
 
-function sanitizeImportSession(session: unknown): ImportSessionInput | null {
+function parseImportDate(value: unknown): Date | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  if (typeof value === "string" && value.trim() !== "") {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  return null;
+}
+
+function sanitizeImportSession(session: unknown): NormalizedImportSession | null {
   if (!session || typeof session !== "object") return null;
   const raw = session as Record<string, unknown>;
   const rawMessages = Array.isArray(raw.messages) ? raw.messages : [];
@@ -106,7 +118,7 @@ function sanitizeImportSession(session: unknown): ImportSessionInput | null {
     );
   }
 
-  const messages: ImportMessageInput[] = [];
+  const messages: NormalizedImportMessage[] = [];
   for (const rawMessage of rawMessages) {
     if (!rawMessage || typeof rawMessage !== "object") continue;
     const message = rawMessage as Record<string, unknown>;
@@ -127,16 +139,13 @@ function sanitizeImportSession(session: unknown): ImportSessionInput | null {
     const meaningful =
       text.trim() !== "" || reasoning !== null || proposal !== null || prescription !== null;
     if (!meaningful) continue;
-    const createdAt = message.created_at;
     messages.push({
       role,
       text,
       reasoning,
       proposal,
       prescription,
-      ...(typeof createdAt === "string" || typeof createdAt === "number"
-        ? { created_at: createdAt }
-        : {}),
+      createdAt: parseImportDate(message.created_at),
     });
   }
 
@@ -146,25 +155,25 @@ function sanitizeImportSession(session: unknown): ImportSessionInput | null {
       (m) => m.role === "user" && typeof m.text === "string" && m.text.trim() !== "",
     )?.text ?? "";
   const providedTitle = typeof raw.title === "string" ? raw.title.trim() : "";
-  const title = titleFromText(providedTitle || firstUserText);
-  const updatedAt = raw.updatedAt;
-  const createdAt = raw.createdAt;
+  const now = new Date();
+  const updatedAt = parseImportDate(raw.updatedAt) ?? now;
+  const createdAt = parseImportDate(raw.createdAt) ?? updatedAt;
   return {
-    title,
-    ...(typeof updatedAt === "string" || typeof updatedAt === "number" ? { updatedAt } : {}),
-    ...(typeof createdAt === "string" || typeof createdAt === "number" ? { createdAt } : {}),
+    title: titleFromText(providedTitle || firstUserText),
+    createdAt,
+    updatedAt,
     messages,
   };
 }
 
-function sanitizeImportSessions(sessions: unknown): ImportSessionInput[] {
+function sanitizeImportSessions(sessions: unknown): NormalizedImportSession[] {
   if (!Array.isArray(sessions)) {
     throw new ValidationError("sessions must be an array");
   }
   if (sessions.length > MAX_IMPORT_SESSIONS) {
     throw new ValidationError(`Too many chat sessions to import (max ${MAX_IMPORT_SESSIONS})`);
   }
-  const sanitized: ImportSessionInput[] = [];
+  const sanitized: NormalizedImportSession[] = [];
   for (const session of sessions) {
     const clean = sanitizeImportSession(session);
     if (clean) sanitized.push(clean);

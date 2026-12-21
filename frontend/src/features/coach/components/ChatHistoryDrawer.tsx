@@ -5,6 +5,7 @@ import { SheetGrabber } from "@/components/BottomSheet";
 import {
     SHEET_BACKDROP_CLASS,
     SHEET_CLOSE_BTN_CLASS,
+    SHEET_SAFE_AREA_STYLE,
 } from "@/lib/sheet-styles";
 import { useLiveStatusAnnouncement } from "@/hooks/useLiveStatusAnnouncement";
 import type { CoachThreadSummary } from "@/features/coach/coach.types";
@@ -105,7 +106,7 @@ export function ChatHistoryDrawer({
             id="coach-history-drawer"
             aria-label="Chat history"
             onClick={handleDialogClick}
-            className={`${SHEET_BACKDROP_CLASS} fixed inset-0 m-0 p-0 w-full h-full max-w-none max-h-none border-0 bg-transparent text-[var(--foreground)] overflow-visible`}
+            className={`${SHEET_BACKDROP_CLASS} fixed inset-0 m-0 p-0 w-full h-full max-w-none max-h-none border-0 bg-transparent text-[var(--foreground)] overflow-hidden`}
         >
             <div
                 ref={sheetRef}
@@ -131,7 +132,7 @@ export function ChatHistoryDrawer({
 
                 <div
                     className="flex-1 overflow-y-auto overscroll-contain p-4 grid grid-cols-[minmax(0,1fr)] gap-2 content-start min-w-0"
-                    style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom, 0px))" }}
+                    style={SHEET_SAFE_AREA_STYLE}
                 >
                     <p ref={statusRef} className="visually-hidden" role="status" />
 
@@ -200,7 +201,7 @@ export function ChatHistoryDrawer({
                                         >
                                             {isDeleting ? (
                                                 <Loader2
-                                                    className="w-4 h-4 animate-spin"
+                                                    className="w-4 h-4 animate-spin motion-reduce:animate-none"
                                                     aria-hidden="true"
                                                 />
                                             ) : (
