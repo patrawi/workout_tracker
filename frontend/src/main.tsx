@@ -24,6 +24,7 @@ const HistoryPage = lazy(routeLoaders['/history'])
 const DailyWorkoutPage = lazy(routeLoaders['/history/:date'])
 const NutritionPage = lazy(routeLoaders['/nutrition'])
 const CoachPage = lazy(routeLoaders['/coach'])
+const LiveWorkoutPage = lazy(routeLoaders['/workout/live'])
 
 const PAGE_FALLBACK = (
   <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-16 space-y-5 min-h-[60dvh]" aria-busy="true">
@@ -63,6 +64,10 @@ const app = (
           <Route
             path="/coach"
             element={<Suspense fallback={PAGE_FALLBACK}><CoachPage /></Suspense>}
+          />
+          <Route
+            path="/workout/live"
+            element={<Suspense fallback={PAGE_FALLBACK}><LiveWorkoutPage /></Suspense>}
           />
         </Route>
       </Routes>

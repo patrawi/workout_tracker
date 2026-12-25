@@ -3,6 +3,7 @@ export const queryKeys = {
         all: ["workouts"] as const,
         list: () => [...queryKeys.workouts.all, "list"] as const,
         byDate: (date: string) => [...queryKeys.workouts.all, "byDate", date] as const,
+        latestByExercise: () => [...queryKeys.workouts.all, "latestByExercise"] as const,
     },
     profile: {
         all: ["profile"] as const,

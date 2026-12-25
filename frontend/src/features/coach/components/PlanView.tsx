@@ -1,9 +1,15 @@
+import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { Play } from "lucide-react";
 import { coachApi } from "@/lib/api/coach";
+import { workoutsApi } from "@/lib/api/workouts";
+import { queryKeys } from "@/lib/query-keys";
 import { formatWeightNum, kgToLb } from "@/lib/weight-unit";
-import { PLAN_DAY_TYPES, type CoachPlanGrouped, type PlanDayType, type PlanRow, type UpperSourceDayType } from "../coach.types";
-
-const PLAN_KEY = ["coach", "plan"] as const;
+import { PLAN_DAY_TYPES, type PlanDayType, type PlanRow } from "../coach.types";
+import { PLAN_KEY, buildUpperFlexRows, type UpperFlexRow } from "../upper-flex";
+import { useActiveWorkout, type PendingWorkoutLaunch } from "@/features/live-workout/active-workout-context";
+import { buildLatestExerciseMap } from "@/features/live-workout/liveWorkout.utils";
 
 function WeightCell({ row }: { row: PlanRow }) {
   if (row.is_bodyweight) return <>BW</>;
@@ -29,71 +35,34 @@ function formatUpdated(rows: PlanRow[]): string | null {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-interface UpperFlexRow {
-  source: UpperSourceDayType;
-  row: PlanRow;
-}
-
-const UPPER_DEFAULTS = {
-  pushCompounds: ["Machine Incline Press / Converging", "Shoulder Press Machine"],
-  pullCompounds: ["Pull Up / Assisted Pull Up", "One Arm Dumbbell Row"],
-  pushIsolation: ["Dumbbell Lateral Raise", "Tricep Extension Machine", "Elbow Pectoral Fly"],
-  pullIsolation: ["Machine Reverse Fly", "Dumbbell Bicep Curl", "Dumbbell Hammer Curl"],
-} as const;
-
-function pickRows(rows: PlanRow[], preferredNames: readonly string[], count: number): PlanRow[] {
-  const byName = new Map(rows.map((row) => [row.exercise_name, row]));
-  const picked: PlanRow[] = [];
-  for (const name of preferredNames) {
-    const row = byName.get(name);
-    if (row && !picked.includes(row)) picked.push(row);
-    if (picked.length === count) return picked;
-  }
-
-  const pickedIds = new Set(picked.map((row) => row.id));
-  const fallback = rows
-    .filter((row) => !pickedIds.has(row.id))
-    .sort((a, b) => a.position - b.position)
-    .slice(0, count - picked.length);
-  return [...picked, ...fallback];
-}
-
-function buildUpperFlexRows(data: CoachPlanGrouped): UpperFlexRow[] {
-  const pushCompounds = pickRows(
-    (data.Push ?? []).filter((row) => row.exercise_role === "compound"),
-    UPPER_DEFAULTS.pushCompounds,
-    2,
-  ).map((row) => ({ source: "Push" as const, row }));
-
-  const pullCompounds = pickRows(
-    (data.Pull ?? []).filter((row) => row.exercise_role === "compound"),
-    UPPER_DEFAULTS.pullCompounds,
-    2,
-  ).map((row) => ({ source: "Pull" as const, row }));
-
-  const pushIsolation = pickRows(
-    (data.Push ?? []).filter((row) => row.exercise_role === "isolation"),
-    UPPER_DEFAULTS.pushIsolation,
-    1,
-  ).map((row) => ({ source: "Push" as const, row }));
-
-  const pullIsolation = pickRows(
-    (data.Pull ?? []).filter((row) => row.exercise_role === "isolation"),
-    UPPER_DEFAULTS.pullIsolation,
-    1,
-  ).map((row) => ({ source: "Pull" as const, row }));
-
-  return [...pushCompounds, ...pullCompounds, ...pushIsolation, ...pullIsolation];
-}
-
-function DayCard({ day, rows }: { day: PlanDayType; rows: PlanRow[] }) {
+function DayCard({
+  day,
+  rows,
+  onStart,
+}: {
+  day: PlanDayType;
+  rows: PlanRow[];
+  onStart: () => void;
+}) {
   const updated = formatUpdated(rows);
   return (
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden min-w-0">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
-        <span className="font-bold text-[var(--foreground)]">{day} Day</span>
-        {updated && (
-          <span className="text-[12px] text-[var(--muted-foreground)]">อัปเดต {updated}</span>
+      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border)]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-bold text-[var(--foreground)]">{day} Day</span>
+          {updated && (
+            <span className="text-[12px] text-[var(--muted-foreground)] truncate">อัปเดต {updated}</span>
+          )}
+        </div>
+        {rows.length > 0 && (
+          <button
+            type="button"
+            onClick={onStart}
+            className="shrink-0 min-h-11 px-3 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-surface)] text-[var(--color-accent-400)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Play className="w-3.5 h-3.5" aria-hidden="true" />
+            Start
+          </button>
         )}
       </div>
       {rows.length === 0 ? (
@@ -126,16 +95,30 @@ function DayCard({ day, rows }: { day: PlanDayType; rows: PlanRow[] }) {
   );
 }
 
-function UpperFlexCard({ rows }: { rows: UpperFlexRow[] }) {
+function UpperFlexCard({
+  rows,
+  onStart,
+}: {
+  rows: UpperFlexRow[];
+  onStart: () => void;
+}) {
   if (rows.length === 0) return null;
 
   return (
     <div className="rounded-2xl border border-[oklch(0.68_0.14_230)]/45 bg-[var(--card)] overflow-hidden min-w-0">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
-        <div>
+      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border)]">
+        <div className="min-w-0">
           <span className="font-bold text-[var(--foreground)]">Upper Flex</span>
           <p className="text-xs text-[var(--muted-foreground)] mt-0.5">One-off template from Push/Pull source tracks</p>
         </div>
+        <button
+          type="button"
+          onClick={onStart}
+          className="shrink-0 min-h-11 px-3 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-surface)] text-[var(--color-accent-400)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <Play className="w-3.5 h-3.5" aria-hidden="true" />
+          Start
+        </button>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-[13px] border-collapse">
@@ -170,6 +153,8 @@ function UpperFlexCard({ rows }: { rows: UpperFlexRow[] }) {
 }
 
 export function PlanView() {
+  const navigate = useNavigate();
+  const { requestStartWorkout } = useActiveWorkout();
   const { data, isLoading, isError } = useQuery({
     queryKey: PLAN_KEY,
     queryFn: async () => {
@@ -178,6 +163,23 @@ export function PlanView() {
       throw new Error(res.error || "Failed to load plan");
     },
   });
+  const { data: latestData } = useQuery({
+    queryKey: queryKeys.workouts.latestByExercise(),
+    queryFn: async () => {
+      const res = await workoutsApi.getLatestByExercise();
+      return res.success ? (res.data ?? null) : null;
+    },
+    refetchOnMount: "always",
+  });
+  const latestMap = useMemo(
+    () => buildLatestExerciseMap(latestData ?? []),
+    [latestData],
+  );
+
+  const handleStart = (launch: PendingWorkoutLaunch) => {
+    const started = requestStartWorkout(launch, latestMap);
+    if (started) navigate("/workout/live");
+  };
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-2 grid grid-cols-[minmax(0,1fr)] gap-4 min-w-0">
@@ -186,10 +188,29 @@ export function PlanView() {
 
       {data && (
         <>
-          {PLAN_DAY_TYPES.map((day) => (
-            <DayCard key={day} day={day} rows={data[day] ?? []} />
-          ))}
-          <UpperFlexCard rows={buildUpperFlexRows(data)} />
+          {PLAN_DAY_TYPES.map((day) => {
+            const rows = data[day] ?? [];
+            return (
+              <DayCard
+                key={day}
+                day={day}
+                rows={rows}
+                onStart={() =>
+                  handleStart({ kind: "plan", dayType: day, rows })
+                }
+              />
+            );
+          })}
+          <UpperFlexCard
+            rows={buildUpperFlexRows(data)}
+            onStart={() =>
+              handleStart({
+                kind: "plan",
+                dayType: "Upper Flex",
+                rows: buildUpperFlexRows(data).map((entry) => entry.row),
+              })
+            }
+          />
         </>
       )}
     </div>

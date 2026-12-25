@@ -1,7 +1,7 @@
 // src/services/workout.service.ts
 
 import type { WorkoutData, WorkoutRow, SessionActivityData } from "../types";
-import type { WorkoutUpdateData } from "../repositories/workout.repository";
+import type { WorkoutUpdateData, ExerciseLatestSummary } from "../repositories/workout.repository";
 import type { AIService } from "./ai.service";
 import type { ExerciseMatchOutcome } from "../exercises/exercise-matcher";
 import { DEFAULT_WORKOUT_LIMIT, DEFAULT_RECENT_NOTES_LIMIT } from "../constants";
@@ -68,6 +68,7 @@ export interface WorkoutService {
   parseWorkoutText(rawText: string): Promise<WorkoutData[]>;
   confirmSession(rawText: string, items: WorkoutData[], createdAt: string, activity?: SessionActivityData, userId?: number): Promise<WorkoutRow[]>;
   getDistinctExercises(userId?: number): Promise<string[]>;
+  getLatestByExercise(userId?: number): Promise<ExerciseLatestSummary[]>;
   getByExercise(exercise: string, daysBack?: number, userId?: number): Promise<WorkoutRow[]>;
   getRecentNotes(exercise: string, userId?: number): Promise<WorkoutRow[]>;
 }
@@ -124,6 +125,10 @@ export function createWorkoutService(
 
     async getDistinctExercises(userId: number = DEFAULT_USER_ID): Promise<string[]> {
       return repo.getDistinctExercises(userId);
+    },
+
+    async getLatestByExercise(userId: number = DEFAULT_USER_ID): Promise<ExerciseLatestSummary[]> {
+      return repo.getLatestByExercise(userId);
     },
 
     async getByExercise(exercise: string, daysBack = 0, userId: number = DEFAULT_USER_ID): Promise<WorkoutRow[]> {

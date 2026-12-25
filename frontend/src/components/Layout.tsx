@@ -4,6 +4,9 @@ import Header from "./Header";
 import LoginPage from "./LoginPage";
 import PWAInstallPrompt from "./PWAInstallPrompt";
 import { useAuthContext } from "@/context/useAuthContext";
+import { ActiveWorkoutProvider } from "@/features/live-workout/ActiveWorkoutProvider";
+import { ActiveWorkoutBar } from "@/features/live-workout/components/ActiveWorkoutBar";
+import { ReplaceWorkoutSheet } from "@/features/live-workout/components/ReplaceWorkoutSheet";
 
 export default function Layout() {
     const { isAuthenticated, isCheckingAuth, logout } = useAuthContext();
@@ -25,12 +28,12 @@ export default function Layout() {
     // Render app shell immediately while auth verifies in background.
     // Only show a login overlay if auth is confirmed as unauthenticated.
     // This avoids blocking FCP on the /api/auth/verify round-trip.
-    if (!isCheckingAuth && !isAuthenticated) {
-        return <LoginPage />;
-    }
-
     return (
-        <div className="min-h-[100dvh] flex flex-col">
+        <ActiveWorkoutProvider>
+            {!isCheckingAuth && !isAuthenticated ? (
+                <LoginPage />
+            ) : (
+                <div className="min-h-[100dvh] flex flex-col">
             {/* Skip to content link */}
             <a
                 href="#content"
@@ -70,6 +73,12 @@ export default function Layout() {
 
             {/* PWA Install Prompt */}
             <PWAInstallPrompt />
-        </div>
+
+            {/* Global live-workout bar + rest-complete toast + replace guard */}
+            <ActiveWorkoutBar />
+            <ReplaceWorkoutSheet />
+                </div>
+            )}
+        </ActiveWorkoutProvider>
     );
 }
