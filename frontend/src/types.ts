@@ -33,6 +33,7 @@ export interface WorkoutData {
     notes_thai: string;
     notes_english: string;
     tags: string[];
+    muscle_group?: string;
     /** Transient parse metadata when user logged in lb. */
     input_unit?: WeightUnit;
     input_weight?: number;

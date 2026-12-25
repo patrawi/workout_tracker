@@ -18,12 +18,24 @@ export interface AddWorkoutInput {
   session_id?: number;
 }
 
+export interface ExerciseLatestSummary {
+  exercise_name: string;
+  muscle_group: string;
+  is_bodyweight: boolean;
+  is_assisted: boolean;
+  last_performed_at: string | null;
+  sets: Array<{ weight: number; reps: number; rpe: number }>;
+}
+
 export const workoutsApi = {
   list: () => api.get<WorkoutRow[]>("/workouts"),
 
   getDates: () => api.get<string[]>("/workouts/dates"),
 
   getByDate: (date: string) => api.get<WorkoutRow[]>(`/workouts/date/${date}`),
+
+  getLatestByExercise: () =>
+    api.get<ExerciseLatestSummary[]>("/workouts/latest-by-exercise"),
 
   create: (rawText: string, items: WorkoutData[], createdAt: string, activity?: SessionActivityData) =>
     api.post<WorkoutRow[]>("/confirm", {

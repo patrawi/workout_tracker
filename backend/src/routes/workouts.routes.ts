@@ -38,6 +38,9 @@ export function registerWorkoutRoutes(app: any, ctx: AppContext): void {
     .get("/workouts/dates", routeHandler(async ({ user_id }: any) => {
       return await workoutService.getDates(user_id);
     }))
+    .get("/workouts/latest-by-exercise", routeHandler(async ({ user_id }: any) => {
+      return await workoutService.getLatestByExercise(user_id);
+    }))
     .get("/workouts/date/:date", routeHandlerCtx(async ({ params, user_id }: any) => {
       if (!isValidDateString(params.date)) {
         throw new ValidationError("Invalid date format. Use YYYY-MM-DD.");

@@ -1,9 +1,14 @@
 import { memo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Dumbbell, Save, Sparkles, Send } from "lucide-react";
+import { Check, Play, Save, Sparkles, Send } from "lucide-react";
 import { coachApi } from "@/lib/api/coach";
+import { workoutsApi } from "@/lib/api/workouts";
+import { queryKeys } from "@/lib/query-keys";
 import { isImeComposing } from "@/lib/ime";
 import { formatDualWeight } from "@/lib/weight-unit";
+import { useActiveWorkout } from "@/features/live-workout/active-workout-context";
+import { buildLatestExerciseMap } from "@/features/live-workout/liveWorkout.utils";
 import type { CoachMessage, PlanExercise, PlanProposal, SessionPrescription } from "../coach.types";
 import { MarkdownMessage } from "./MarkdownMessage";
 
@@ -127,6 +132,33 @@ function PlanProposalCard({ proposal }: { proposal: PlanProposal }) {
 }
 
 function SessionPrescriptionCard({ prescription }: { prescription: SessionPrescription }) {
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const { requestStartWorkout } = useActiveWorkout();
+    const [starting, setStarting] = useState(false);
+
+    const handleStart = async () => {
+        if (starting) return;
+        setStarting(true);
+        try {
+            const summaries = await queryClient.ensureQueryData({
+                queryKey: queryKeys.workouts.latestByExercise(),
+                queryFn: async () => {
+                    const res = await workoutsApi.getLatestByExercise();
+                    return res.success && Array.isArray(res.data) ? res.data : [];
+                },
+            }).catch(() => []);
+            const latestMap = buildLatestExerciseMap(summaries ?? []);
+            const started = requestStartWorkout(
+                { kind: "prescription", prescription },
+                latestMap,
+            );
+            if (started) navigate("/workout/live");
+        } finally {
+            setStarting(false);
+        }
+    };
+
     return (
         <div className="rounded-2xl border border-[oklch(0.68_0.14_230)]/45 bg-[var(--card)] overflow-hidden min-w-0">
             <div className="flex items-center justify-between gap-3 px-3.5 py-3 border-b border-[var(--border)]">
@@ -134,10 +166,15 @@ function SessionPrescriptionCard({ prescription }: { prescription: SessionPrescr
                     <div className="font-bold text-[var(--foreground)]">{prescription.title}</div>
                     <div className="text-xs text-[var(--muted-foreground)]">One-off session · does not replace saved plans</div>
                 </div>
-                <span className="flex-none inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold bg-[oklch(0.68_0.14_230)]/16 text-[oklch(0.72_0.15_230)]">
-                    <Dumbbell className="w-4 h-4" aria-hidden="true" />
-                    Use Today
-                </span>
+                <button
+                    type="button"
+                    onClick={() => void handleStart()}
+                    disabled={starting}
+                    className="flex-none min-h-11 px-3 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-surface)] text-[var(--color-accent-400)] text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:brightness-110 transition disabled:opacity-60"
+                >
+                    <Play className="w-4 h-4" aria-hidden="true" />
+                    Start
+                </button>
             </div>
             <div className="divide-y divide-[var(--border)]">
                 {prescription.exercises.map((exercise) => (

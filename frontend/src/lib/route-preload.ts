@@ -5,6 +5,7 @@ export const routeLoaders = {
   "/history/:date": () => import("@/pages/DailyWorkoutPage.tsx"),
   "/nutrition": () => import("@/pages/NutritionPage.tsx"),
   "/coach": () => import("@/pages/CoachPage.tsx"),
+  "/workout/live": () => import("@/pages/LiveWorkoutPage.tsx"),
 } as const;
 
 export type PreloadablePath = keyof typeof routeLoaders;

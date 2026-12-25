@@ -57,6 +57,69 @@ export interface WorkoutUpdateData {
   muscle_group?: string;
 }
 
+// One exercise's latest session summary (V1 Live Workout Tracker PREV hints).
+export interface ExerciseLatestSummary {
+  exercise_name: string;
+  muscle_group: string;
+  is_bodyweight: boolean;
+  is_assisted: boolean;
+  last_performed_at: string | null;
+  sets: Array<{ weight: number; reps: number; rpe: number }>;
+}
+
+export interface ExerciseLatestRow {
+  session_id: number;
+  exercise_name: string;
+  weight: number | null;
+  reps: number | null;
+  rpe: number | null;
+  is_bodyweight: boolean | null;
+  is_assisted: boolean | null;
+  muscle_group: string | null;
+  session_created_at: string | null;
+  workout_created_at: string | null;
+}
+
+/**
+ * Groups rows ordered by (session recency DESC, workout id ASC) into one
+ * summary per exercise: only the most recent session's sets are kept, sets
+ * stay in ascending workout id order, and exercises are returned in
+ * most-recently-performed-first order.
+ */
+export function groupLatestByExercise(rows: ExerciseLatestRow[]): ExerciseLatestSummary[] {
+  const summaries: ExerciseLatestSummary[] = [];
+  const latestSessionByName = new Map<string, number>();
+  const summaryByName = new Map<string, ExerciseLatestSummary>();
+
+  for (const r of rows) {
+    const latestSession = latestSessionByName.get(r.exercise_name);
+    if (latestSession !== undefined && latestSession !== r.session_id) continue;
+
+    let summary = summaryByName.get(r.exercise_name);
+    if (!summary) {
+      summary = {
+        exercise_name: r.exercise_name,
+        muscle_group: r.muscle_group || "Other",
+        is_bodyweight: r.is_bodyweight ?? false,
+        is_assisted: r.is_assisted ?? false,
+        last_performed_at: r.session_created_at ?? r.workout_created_at ?? null,
+        sets: [],
+      };
+      latestSessionByName.set(r.exercise_name, r.session_id);
+      summaryByName.set(r.exercise_name, summary);
+      summaries.push(summary);
+    }
+
+    summary.sets.push({
+      weight: r.weight ?? 0,
+      reps: r.reps ?? 0,
+      rpe: r.rpe ?? 0,
+    });
+  }
+
+  return summaries;
+}
+
 function daysBackCondition(daysBack: number) {
   return gte(
     workouts.created_at,
@@ -333,6 +396,28 @@ export function createWorkoutRepository(dbInstance: PostgresJsDatabase) {
 
         return newRows;
       });
+    },
+
+    async getLatestByExercise(userId: number = DEFAULT_USER_ID): Promise<ExerciseLatestSummary[]> {
+      const rows = await dbInstance
+        .select({
+          session_id: workouts.session_id,
+          exercise_name: workouts.exercise_name,
+          weight: workouts.weight,
+          reps: workouts.reps,
+          rpe: workouts.rpe,
+          is_bodyweight: workouts.is_bodyweight,
+          is_assisted: workouts.is_assisted,
+          muscle_group: workouts.muscle_group,
+          session_created_at: sessions.created_at,
+          workout_created_at: workouts.created_at,
+        })
+        .from(workouts)
+        .innerJoin(sessions, eq(workouts.session_id, sessions.id))
+        .where(and(eq(workouts.user_id, userId), eq(sessions.user_id, userId)))
+        .orderBy(desc(sessions.created_at), desc(sessions.id), asc(workouts.id));
+
+      return groupLatestByExercise(rows);
     },
 
     async getDistinctExercises(userId: number = DEFAULT_USER_ID): Promise<string[]> {
