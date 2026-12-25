@@ -1,0 +1,27 @@
+{
+  "title": "PWA Rest Timers, Lock-Screen Notifications, and In-App Live Workout Tracking",
+  "status": "active",
+  "started": "2026-12-25",
+  "updated": "2026-12-25",
+  "summary": "Primary-source audit of 2026 iOS/Android PWA timer and lock-screen notification limits plus codebase leverage analysis for an in-app live workout tracker in Frictionless. Native Lock-Screen Live Activities and local scheduled notifications are unavailable to PWAs, so V1 targets a local-persisted in-app live workout tracker with a timestamp-anchored foreground rest timer, Screen Wake Lock, and Web Audio chime.",
+  "tags": [
+    "pwa",
+    "ios-safari",
+    "android-chrome",
+    "live-workout",
+    "rest-timer",
+    "web-push",
+    "wake-lock"
+  ],
+  "cover": "",
+  "related": [
+    "PRODUCT.md",
+    "DESIGN.md",
+    "backend/src/routes/workouts.routes.ts",
+    "backend/src/routes/notifications.ts",
+    "backend/src/routes/cron.ts",
+    "frontend/src/features/coach/components/PlanView.tsx",
+    "frontend/src/features/coach/components/ChatParts.tsx"
+  ],
+  "next": "Approve and implement the V1 in-app live workout tracker + foreground rest timer; test on a real iPhone Home Screen PWA (iOS 18.4+) and Android Chrome; optionally benchmark APNs/FCM Web Push rest-alert latency in V2 if background lock-screen banners are later desired."
+}
